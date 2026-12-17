@@ -90,13 +90,21 @@ Com `--bridge`, o convidado ativa a TNT da praia e o anfitrião pousa no tronco.
 
 Em `--detonator`, o parceiro pisa no detonador em HubB e o host atravessa o tronco depois das três Nitros. Em `--chain`, o parceiro ativa a TNT de HighPath e se afasta antes da explosão. O teste confere as seis Nitros, suas posições, o retorno e a ausência de eventos duplicados. As variantes com sufixo `-host` invertem os papéis. Em testes locais com `TWIN_SWEEP_LEVEL` e endereço 127.0.0.1, os jogos usam UDP 41365 e 41366.
 
+## F2, mouse e skins
+
+O F2 abre o menu da sala para o anfitrião e o seletor de skins para o convidado. A interface usa as coordenadas de referência do overlay. O jogo suspende a captura relativa e as ações dos botões do mouse durante a navegação. O botão direito volta e a roda percorre a lista.
+
+Os dois lados transmitem apenas a opção de aparência, de 0 a 3, em mensagens autenticadas e periódicas. O modelo da simulação e as matrizes da pose original seguem inalterados. Cada PC lê os recursos gráficos do próprio disco PAL e confere o conjunto antes de carregá-lo. `SkinModel.h` usa os identificadores de articulações para aplicar a pose ao esqueleto escolhido. O giro de uma articulação recebe uma pose própria. A aparência fica em memória durante a sessão.
+
+Para testar, escolha skins diferentes na praia, confira os dois lados durante salto e giro, alterne para a aparência original e teste uma mudança de fase. O teste `link_test.cpp` cobre as escolhas independentes e a restauração da aparência original. `chat_input_test.cpp` cobre o acesso do convidado, cliques e confirmação.
+
 ## Teleporte do anfitrião
 
 O F2 usa o papel local de anfitrião definido ao abrir a sala. `AdminMenu.h` trata a navegação, `ChatInput.h` separa as teclas do chat e do jogo e `AdminOverlay.h` desenha o menu. A sessão continua enquanto o menu está aberto. O convidado não recebe comandos de teleporte.
 
 Em `coop.cpp`, a opção de ir até o parceiro exige uma pose recente. O anfitrião pode se mover no trecho atual ou usar uma passagem para um trecho vizinho carregado. Para outro destino com ponto de entrada conhecido, o jogo pede confirmação e verifica novamente a sessão e a posição do parceiro após o carregamento. Para áreas internas sem acesso direto, use a passagem normal da fase.
 
-Os 16 destinos seguem a ordem do seletor em `ui/levelselect.cpp`. A troca usa `StartHostLevel` e o cartão separado da seleção de fases. Ao testar, verifique o F2 com a sala vazia, com os dois jogadores na mesma área e com cada um em uma fase. Confirme que o convidado continua no lugar e que o F2 não abre para ele. O teste `chat_input_test.cpp` cobre também a navegação e a captura das teclas.
+Os 16 destinos seguem a ordem do seletor em `ui/levelselect.cpp`. A troca usa `StartHostLevel` e o cartão separado da seleção de fases. Ao testar, verifique o F2 com a sala vazia, com os dois jogadores na mesma área e com cada um em uma fase. Confirme que o convidado continua no lugar e só vê as skins.
 
 ## Chat
 

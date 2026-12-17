@@ -10,7 +10,7 @@ inline void DrawAdmin(NativeUi::OverlayFrame& frame, uint64_t now)
     if (!admin.allowed || (!admin.Open() && (admin.notice.empty() || now >= admin.until))) return;
     frame.NoClip();
     frame.NoTransform();
-    constexpr float x = 16, y = 16, width = 276;
+    constexpr float x = AdminMenu::X, y = AdminMenu::Y, width = AdminMenu::Width;
     auto box = [&](float l,float top,float w,float h,u32 color,float radius,bool outer=false) {
         BoxStyle b;
         b.fill = Hex(color,outer ? .95f : 1.f);
@@ -36,39 +36,55 @@ inline void DrawAdmin(NativeUi::OverlayFrame& frame, uint64_t now)
     }
     bool home = admin.page == AdminMenu::Page::Home;
     bool levels = admin.page == AdminMenu::Page::Levels;
-    float height = levels ? 256 : home ? 163 : 176;
+    bool skins = admin.page == AdminMenu::Page::Skins;
+    float height = admin.Footer()+41;
     box(x,y,width,height,navy,14,true);
-    text(home ? "Teleporte" : levels ? "Fases" : "Trocar de fase?",x+15,y+23,23,white,192);
+    text(home ? "Menu da sala" : levels ? "Fases" : skins ? "Escolher skin" : "Trocar de fase?",x+15,y+23,22,white,182);
     box(x+205,y+11,57,23,0x233e52,7);
-    text("HOST",x+214,y+22,15,cyan,41);
+    text(admin.host ? "HOST" : "P2",x+(admin.host ? 214 : 223),y+22,15,cyan,41);
     auto row = [&](int i,bool active,const std::string& title,bool muted=false) {
-        float top = y+47+i*35;
-        box(x+10,top,width-20,31,active ? gold : 0x202741,7);
-        text(title,x+21,top+15,18,active ? navy : muted ? dim : white,226);
+        float top = y+AdminMenu::RowsY+i*AdminMenu::Pitch;
+        box(x+10,top,width-20,AdminMenu::RowH,active ? gold : 0x202741,7);
+        text(title,x+21,top+15,18,active ? navy : muted ? dim : white,skins ? 164 : 226);
+        if (skins && i==admin.skin) text("Em uso",x+200,top+15,14,active ? navy : cyan,56);
     };
     if (home)
     {
         row(0,!admin.row,admin.available ? "Ir at\xe9 "+admin.peerName : "Parceiro indispon\xedvel",!admin.available);
-        row(1,admin.row,"Escolher fase");
-        text("Setas   /   Enter selecionar   /   F2 fechar",x+15,y+137,15,dim);
+        row(1,admin.row==1,"Escolher fase");
+        row(2,admin.row==2,"Escolher skin");
+    }
+    else if (skins)
+    {
+        for (int i=0;i<admin.Rows();++i) row(i,i==admin.skinRow,SkinNames[i]);
     }
     else if (levels)
     {
-        int first = std::clamp(admin.level-2,0,AdminMenu::Count-5);
-        for (int i=0; i<5; ++i)
+        for (int i=0; i<admin.Rows(); ++i)
         {
-            int index = first+i;
+            int index = admin.first+i;
             row(i,index==admin.level,std::to_string(index+1)+"   "+LevelNames[index]);
         }
-        text("Enter abrir   /   Esc voltar",x+15,y+234,16,dim,177);
-        text(std::to_string(admin.level+1)+"/"+std::to_string(AdminMenu::Count),x+217,y+234,16,cyan,47);
     }
     else
     {
         row(0,true,admin.row ? std::string(LevelNames[admin.level]) : "Ir at\xe9 "+admin.peerName);
         text("Progresso n\xe3o salvo ser\xe1 perdido.",x+15,y+96,16,white);
         text("A fase usa um save separado.",x+15,y+117,16,dim);
-        text("Enter confirmar    /    Esc voltar",x+15,y+151,16,cyan);
     }
+    float footer=y+admin.Footer();
+    auto button=[&](int id,float start,float w,const char* label) {
+        box(x+start,footer,w,30,admin.hover==id ? 0x36576b : 0x23334b,7);
+        text(label,x+start+(w<40 ? 12 : 14),footer+15,16,cyan,w-18);
+    };
+    button(10,10,87,home || !admin.host ? "Fechar" : "Voltar");
+    if (levels)
+    {
+        text(std::to_string(admin.level+1)+" / "+std::to_string(AdminMenu::Count),x+118,footer+15,15,dim,68);
+        button(12,194,34,"<");
+        button(13,232,34,">");
+    }
+    else if (!home && !skins) button(11,131,135,"Confirmar");
+    else text("Clique ou Enter",x+135,footer+15,15,dim,125);
 }
 }

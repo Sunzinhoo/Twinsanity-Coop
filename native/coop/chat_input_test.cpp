@@ -59,8 +59,16 @@ int main()
     chatInput.Event(focus);
     chatInput.Pumped(nullptr);
     assert(!chat.editing && !SDL_TextInputActive(window) && chat.draft.empty());
-    assert(!key(SDL_SCANCODE_F2) && !admin.Open()); // guest
+    assert(!key(SDL_SCANCODE_F2) && !admin.Open()); // offline
     admin.allowed = true;
+    assert(key(SDL_SCANCODE_F2) && admin.page==AdminMenu::Page::Skins);
+    admin.Point(92,144,false);
+    assert(admin.skinRow==2);
+    admin.Point(92,144,true);
+    assert(admin.action==AdminMenu::Action::Skin);
+    admin.Close();
+    assert(key(SDL_SCANCODE_F2) && key(SDL_SCANCODE_ESCAPE) && !admin.Open());
+    admin.host = true;
     assert(key(SDL_SCANCODE_F2) && admin.Open() && admin.row == 1);
     assert(key(SDL_SCANCODE_F2,true) && admin.Open());
     assert(key(SDL_SCANCODE_T) && !chat.editing);
@@ -82,6 +90,25 @@ int main()
     assert(key(SDL_SCANCODE_F2) && key(SDL_SCANCODE_RETURN));
     assert(admin.page == AdminMenu::Page::Confirm && admin.action == AdminMenu::Action::None);
     assert(key(SDL_SCANCODE_ESCAPE) && key(SDL_SCANCODE_F2) && !admin.Open());
+    assert(key(SDL_SCANCODE_F2));
+    admin.Point(102,142,true);
+    assert(admin.page==AdminMenu::Page::Skins);
+    admin.Point(50,218,true);
+    assert(admin.page==AdminMenu::Page::Home);
+    admin.Point(92,108,true);
+    assert(admin.page==AdminMenu::Page::Levels);
+    admin.Scroll(5);
+    int start=admin.first;
+    admin.Point(120,142,false);
+    assert(admin.level==start+2 && admin.first==start);
+    admin.Point(120,142,true);
+    assert(admin.page==AdminMenu::Page::Confirm && admin.action==AdminMenu::Action::None);
+    admin.Point(120,142,true);
+    assert(admin.action==AdminMenu::Action::None);
+    admin.Point(210,172,true);
+    assert(admin.action==AdminMenu::Action::Level);
+    admin.Close();
+    std::puts("PASS: mouse, skin page, guest restrictions, level scrolling and confirm");
     std::puts("PASS: F2 host, guest, level list, confirmation, player, chat exclusion");
     SDL_DestroyWindow(window);
     SDL_Quit();

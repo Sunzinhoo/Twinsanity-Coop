@@ -182,6 +182,9 @@ class Link
     bool started = false;
     unsigned char key[32]{};
     U session = 0, sequence = 0;
+    static constexpr U SkinMessage=0x314e4b53;
+    U skinSession=0, skinSequence=0, peerSkin=0, lastSkin=~0u, lastPeer=0;
+    uint64_t nextSkin=0;
     template<class Datagram> bool Sign(Datagram& p, unsigned char* out)
     {
         BCRYPT_HASH_HANDLE hash = nullptr;
@@ -256,6 +259,17 @@ public:
         if (!text.empty()) std::memcpy(p.text,text.data(),text.size());
         if (Sign(p,p.mac)) send(fd,reinterpret_cast<const char*>(&p),sizeof p,0);
     }
+    void SendSkin(U value,uint64_t now)
+    {
+        if (!rx.current.h.session || !sequence || value>3) return;
+        if (lastSkin==value && lastPeer==rx.current.h.session && now<nextSkin) return;
+        char id=static_cast<char>(value);
+        SendChat(SkinMessage,sequence,{&id,1});
+        lastSkin=value;
+        lastPeer=rx.current.h.session;
+        nextSkin=now+800;
+    }
+    U PeerSkin() const { return rx.current.h.session==skinSession ? peerSkin : 0; }
 
     bool Poll(uint64_t now, Chat* messages = nullptr)
     {
@@ -276,6 +290,13 @@ public:
                 unsigned diff = 0;
                 for (unsigned j=0; j<sizeof expected; ++j) diff |= expected[j]^msg.mac[j];
                 if (diff) continue;
+                if (h.kind==SkinMessage && h.length==1 && static_cast<unsigned char>(msg.text[0])<=3 &&
+                    (skinSession!=h.sender || int32_t(h.id-skinSequence)>0))
+                {
+                    skinSession=h.sender;
+                    skinSequence=h.id;
+                    peerSkin=msg.text[0];
+                }
                 if (h.kind == Chat::Ack && !h.length) messages->Confirm(h.id);
                 if (h.kind == Chat::Message && messages->Receive(h.id,{msg.text,h.length},now))
                     SendChat(Chat::Ack,h.id,{});

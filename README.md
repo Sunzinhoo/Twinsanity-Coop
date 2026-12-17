@@ -9,13 +9,19 @@ Mod experimental para jogar Crash Twinsanity em dupla no Windows x64. Cada pesso
 1. Extraia `CoopOnline.zip` em uma pasta com permissão de escrita. Cada jogador precisa de sua própria imagem do disco PAL europeu ou australiano (SLES-52568). O download não contém o jogo original.
 2. Conectem os PCs à mesma rede local ou a uma VPN privada, como Radmin VPN. Usem uma rede de confiança. A primeira conexão aceita ocupa a segunda vaga, sem senha.
 3. Abram `Jogar-Coop.exe` e escolham seus apelidos. Quem criar a sala pode jogar de imediato e copiar o IP para o parceiro. O outro jogador escolhe **Entrar na sala** e informa o IP recebido.
-4. Durante a partida, **T** abre o chat. **F2** abre o menu de teleporte para o anfitrião.
+4. Durante a partida, **T** abre o chat e **F2** abre o menu da sala. Clique para escolher, use a roda do mouse para navegar e o botão direito para voltar.
+
+## Skins e teleporte
+
+Cada jogador escolhe entre **Crash**, **Dr. Cortex**, **Nina** e **Original da fase**. O anfitrião usa **F2 → Escolher skin**. O convidado vai direto à lista. Os dois veem as escolhas na v19. A aparência dura até fechar o jogo ou escolher outra. As habilidades e a colisão continuam sendo as do personagem da fase. Algumas animações especiais usam o modelo original.
+
+Somente o anfitrião pode ir até o parceiro ou trocar de fase pelo F2. Os atalhos do teclado continuam disponíveis.
 
 A sincronização é experimental. O progresso da campanha é individual e algumas áreas internas exigem que os dois jogadores atravessem a passagem da fase. Salve antes de trocar de fase.
 
 ## Atualizações
 
-Quem já usa as versões 03 a 17 deve instalar uma vez o arquivo [Atualizacao-Coop-18.zip](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/download/v18/Atualizacao-Coop-18.zip) com o jogo e o launcher fechados. Extraia os três arquivos dentro de `CoopOnline` e mantenha a pasta `User`.
+Quem já usa as versões 03 a 17 deve instalar uma vez o arquivo [Atualizacao-Coop-19.zip](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/download/v19/Atualizacao-Coop-19.zip) com o jogo e o launcher fechados. Extraia os três arquivos dentro de `CoopOnline` e mantenha a pasta `User`.
 
 A partir da v18, o launcher consulta o GitHub Releases ao abrir. Aguarde o reinício automático se houver uma versão nova. Se começar a usar o launcher durante a consulta, a instalação fica para a próxima abertura. Use a engrenagem para mudar essa preferência ou **Verificar agora**. Sem internet, a versão instalada continua disponível.
 

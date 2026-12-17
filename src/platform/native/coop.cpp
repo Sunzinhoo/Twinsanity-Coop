@@ -38,6 +38,7 @@
 #include "game/view.h"
 #include "platform/graphics.h"
 #include "platform/math.h"
+#include "../../../native/coop/SkinModel.h"
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
@@ -104,7 +105,7 @@ void OpenReport(bool guest)
                   guest ? L"Parceiro" : L"Host",GetCurrentProcessId());
     report = _wfopen(path, L"wbx");
     if (!report) Native::Log("coop: could not create session log");
-    Record("Coop 17 | %s | %s | %04d-%02d-%02d", guest ? "Parceiro" : "Host",
+    Record("Coop 19 | %s | %s | %04d-%02d-%02d", guest ? "Parceiro" : "Host",
            std::getenv("CTCOOP_RADMIN_IP") ? "Radmin" : "LAN/VPN", t.wYear,t.wMonth,t.wDay);
 }
 
@@ -823,12 +824,26 @@ static void AdminFrame(InstanceContext* player,const char* name,bool playing,uin
     static_assert(AdminMenu::Count == NativeUi::LevelCount);
     static struct { U session,area; uint64_t deadline; } following{};
     bool owner = hostRole && (room || enabled);
-    bool active = owner && playing && name && player && InstanceLive(player) && player->place &&
+    bool active = (owner || enabled) && playing && name && player && InstanceLive(player) && player->place &&
                   player->chunk && player->chunk->flags.state == ChunkShown;
+    admin.host = owner;
     admin.allowed = active && !chat.editing;
     if (!admin.allowed) admin.Close();
     if (!owner || now > following.deadline) following = {};
     if (!active) return;
+    if (admin.action==AdminMenu::Action::Skin)
+    {
+        int choice=admin.skinRow;
+        if (choice && !Skins::Get(choice,true)) admin.Notify("Modelo indispon\xedvel.",now);
+        else
+        {
+            admin.skin=choice;
+            Record("F2 | skin=%d",choice);
+            admin.Notify(std::string("Skin: ")+SkinNames[choice],now);
+        }
+    }
+    if (admin.skin) Skins::Get(admin.skin,true);
+    if (!owner) return;
     const Header& peer = link.rx.current.h;
     const auto* p = peer.root.m[3];
     bool ready = enabled && peer.session && peer.area && peer.count && now-link.rx.seen < 500 &&
@@ -987,6 +1002,11 @@ void Frame(InstanceContext* player, const char* name, bool playing)
     const Header& peer = link.rx.current.h;
     bool connected = peer.session && now - link.rx.seen < 1500;
     chat.Update(now,peer.session,connected,playing);
+    if (connected)
+    {
+        link.SendSkin(admin.skin,now);
+        if (area && peer.count && link.PeerSkin()) Skins::Get(link.PeerSkin(),true);
+    }
     if (auto* line = chat.Due()) link.SendChat(Chat::Message,line->id,line->text);
     bool same = connected && area && area == peer.area;
     // The visual buffer is independent of shared gameplay. A pause heartbeat
@@ -1116,6 +1136,13 @@ void Capture(InstanceContext* instance, const GameOGI* ogi, const JointMatrices&
     for (U i=0; i<count; ++i) affine(local.joints[i]);
 }
 
+bool DrawLocalSkin(InstanceContext* instance,GameOGI* ogi,const Matrix4x4* world,const JointMatrices& pose,
+                   const ChunkLights* lights,u32 mode)
+{
+    return admin.skin && (enabled || room) && instance && g_PlayerInstance &&
+           g_PlayerInstance->object==instance && Skins::Draw(admin.skin,ogi,world,pose,lights,mode);
+}
+
 void DrawPartner()
 {
     partnerTag.visible = false;
@@ -1171,7 +1198,8 @@ void DrawPartner()
     for (auto& colour : blue.colours) colour.x *= 0.80f;
     // Facial weights belong to the local animator and may not fit this mesh.
     BlendShapeWeights neutral{};
-    DrawOgi(ogi, &placed, &copy, &neutral, &blue, 2);
+    if (!Skins::Draw(link.PeerSkin(),ogi,&placed,copy,&blue,2))
+        DrawOgi(ogi, &placed, &copy, &neutral, &blue, 2);
     ++stats.drawn;
     if (&display == &interpolated) ++stats.blended;
     ProjectPartner(placed, display);

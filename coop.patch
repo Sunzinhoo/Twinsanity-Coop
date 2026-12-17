@@ -94,30 +94,56 @@ index a0930a1..3d3062d 100644
              if (flags.unplaced != 0)
              {
                  if (kept == 0)
+diff --git a/src/game/graphicstables.cpp b/src/game/graphicstables.cpp
+index b6173b1..2e8449e 100644
+--- a/src/game/graphicstables.cpp
++++ b/src/game/graphicstables.cpp
+@@ -982,8 +982,14 @@ void GraphicsTablesStaticInit()
+     InitGraphicsResourceTables(1, DefaultInitPriority);
+ }
+ 
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++namespace Coop { void ReleaseSkins(); }
++#endif
+ void ReleaseGraphicsResources(GraphicsItem*)
+ {
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    Coop::ReleaseSkins();
++#endif
+     g_SkyTable.ReleaseAll();
+     g_LodTable.ReleaseAll();
+     g_MeshTable.ReleaseAll();
 diff --git a/src/game/ogi.cpp b/src/game/ogi.cpp
-index e48e7b5..730230c 100644
+index e48e7b5..6fa1866 100644
 --- a/src/game/ogi.cpp
 +++ b/src/game/ogi.cpp
-@@ -1,4 +1,7 @@
+@@ -1,4 +1,11 @@
  #include "game/animation.h"
 +#if defined(TWIN_NATIVE) && defined(_WIN32)
 +#include "coop.h"
++struct ChunkLights;
++namespace Coop {
++bool DrawLocalSkin(InstanceContext*, GameOGI*, const Matrix4x4*, const JointMatrices&, const ChunkLights*, u32);
++}
 +#endif
  
  #include "game/chunkdata.h"
  #include "game/clock.h"
-@@ -378,6 +381,10 @@ void ModelNode::Draw(const Matrix4x4* matrix, const Matrix4x4* chunkMatrix, Chun
+@@ -378,7 +385,12 @@ void ModelNode::Draw(const Matrix4x4* matrix, const Matrix4x4* chunkMatrix, Chun
          }
          else
          {
+-            DrawOgi(drawnOgi, matrix, &drawnAnimator->matrices, &drawnAnimator->blendShapes, lights, mode);
 +#if defined(TWIN_NATIVE) && defined(_WIN32)
 +            // DrawOgi applies inverse bind matrices in place. Capture the unmodified pose first.
 +            Coop::Capture(owner, drawnOgi, drawnAnimator->matrices);
++            if (!Coop::DrawLocalSkin(owner,drawnOgi,matrix,drawnAnimator->matrices,lights,mode))
 +#endif
-             DrawOgi(drawnOgi, matrix, &drawnAnimator->matrices, &drawnAnimator->blendShapes, lights, mode);
++                DrawOgi(drawnOgi, matrix, &drawnAnimator->matrices, &drawnAnimator->blendShapes, lights, mode);
          }
  
-@@ -409,6 +416,9 @@ void DrawQueuedInstances()
+         drawnOgi = nullptr;
+@@ -409,6 +421,9 @@ void DrawQueuedInstances()
      constexpr s32 LastSlot = sizeof(g_DrawnInstances) / sizeof(g_DrawnInstances[0]) - 1;
      if (g_DrawnInstanceCount == 0)
      {
@@ -127,7 +153,7 @@ index e48e7b5..730230c 100644
          return;
      }
  
-@@ -438,4 +448,8 @@ void DrawQueuedInstances()
+@@ -438,4 +453,8 @@ void DrawQueuedInstances()
      {
          draw(g_DrawnInstances[index], Clipped);
      }
@@ -189,31 +215,98 @@ index 92e38a0..92dee88 100644
      if (trail->bits.shakesCamera && emits)
      {
          if (!framed)
+diff --git a/src/platform/native/levelrecipes.cpp b/src/platform/native/levelrecipes.cpp
+index 321230d..f957a62 100644
+--- a/src/platform/native/levelrecipes.cpp
++++ b/src/platform/native/levelrecipes.cpp
+@@ -1278,6 +1278,38 @@ std::string Lower(std::string text)
+ }
+ }
+ 
++#ifdef _WIN32
++// Read only the local PAL disc. The cooperative model selector supplies a fixed
++// list of graphics dependencies and the OGI, never a path or IDs from a peer.
++bool ReadCoopModel(const char* path, const u32 (*parts)[2], size_t count,
++                   std::vector<std::vector<u8>>& bytes)
++{
++    Native::Disc::Entry archive;
++    std::vector<u8> header;
++    if (!Native::PalDisc() || !ReadDiscFile("CRASH6/CRASH.BH",&header) ||
++        !Native::Disc::Find("CRASH6/CRASH.BD",&archive)) return false;
++    for (const auto& entry : ArchiveFiles(header))
++    {
++        auto name = Lower(entry.name);
++        for (auto& c : name) if (c == '\\') c = '/';
++        if (name != path) continue;
++        if (entry.size > 32*1024*1024 || u64(entry.offset)+entry.size > archive.size) return false;
++        std::vector<u8> file(entry.size);
++        if (Native::Disc::Read(archive.offset+entry.offset,file.data(),entry.size)!=entry.size) return false;
++        for (size_t i=0;i<count;++i)
++        {
++            u32 kind=parts[i][0], id=parts[i][1], offset=0, size=0;
++            bool found = kind==10 ? Locate(file,{10,3,id},&offset,&size) :
++                                    Locate(file,{11,kind,id},&offset,&size);
++            if (!found || size_t(offset)+size > file.size()) return false;
++            bytes.emplace_back(file.begin()+offset,file.begin()+offset+size);
++        }
++        return true;
++    }
++    return false;
++}
++#endif
++
+ int SelfTestRecipes()
+ {
+     std::vector<u8> header;
 diff --git a/src/platform/native/pads.cpp b/src/platform/native/pads.cpp
-index f78a1f3..5369716 100644
+index f78a1f3..ad446a2 100644
 --- a/src/platform/native/pads.cpp
 +++ b/src/platform/native/pads.cpp
-@@ -5,6 +5,9 @@
+@@ -5,6 +5,10 @@
  #include "fixes.h"
  #include "platform/pads.h"
  #include "ui/bindings.h"
 +#ifdef _WIN32
 +#include "../../../native/coop/ChatInput.h"
++#include "ui/overlay.h"
 +#endif
  
  #include <SDL3/SDL.h>
  
-@@ -230,6 +233,9 @@ bool g_QuitAsked = false;
+@@ -230,6 +234,32 @@ bool g_QuitAsked = false;
  
  bool WatchPadEvents(void*, SDL_Event* event)
  {
 +#ifdef _WIN32
++    auto& menu=Coop::admin;
++    if (event->type==SDL_EVENT_MOUSE_BUTTON_UP && event->button.button>=1 && event->button.button<=5)
++        menu.held &= ~SDL_BUTTON_MASK(event->button.button);
++    if (event->type==SDL_EVENT_WINDOW_FOCUS_LOST) menu.held=0;
++    if (menu.Open())
++    {
++        bool down=event->type==SDL_EVENT_MOUSE_BUTTON_DOWN;
++        if (down || event->type==SDL_EVENT_MOUSE_MOTION)
++        {
++            if (down && event->button.button>=1 && event->button.button<=5)
++                menu.held |= SDL_BUTTON_MASK(event->button.button);
++            if (down && event->button.button==SDL_BUTTON_RIGHT) menu.Back();
++            else if (!down || (event->button.button==SDL_BUTTON_LEFT && event->button.clicks<2))
++            {
++                f32 x,y;
++                NativeUi::WindowToReference(down ? event->button.x : event->motion.x,
++                                            down ? event->button.y : event->motion.y,&x,&y);
++                menu.Point(x,y,down);
++            }
++        }
++        if (event->type==SDL_EVENT_MOUSE_WHEEL && event->wheel.y!=0.f)
++            menu.Scroll((event->wheel.y>0.f) != (event->wheel.direction==SDL_MOUSEWHEEL_FLIPPED) ? -1 : 1);
++    }
 +    if (Coop::chatInput.Event(*event)) return true;
 +#endif
      if (event->type == SDL_EVENT_KEY_DOWN && event->key.scancode > SDL_SCANCODE_UNKNOWN &&
          event->key.scancode < SDL_SCANCODE_COUNT)
      {
-@@ -259,6 +265,9 @@ s32 Platform::Pads::Read(s32 port, s32 slot, u8* data)
+@@ -259,6 +289,9 @@ s32 Platform::Pads::Read(s32 port, s32 slot, u8* data)
      }
  
      SDL_PumpEvents();
@@ -223,7 +316,7 @@ index f78a1f3..5369716 100644
      if (g_QuitAsked)
      {
          // Quitting: the saves and settings are written as they're made, so nothing is left to keep
-@@ -282,7 +291,11 @@ s32 Platform::Pads::Read(s32 port, s32 slot, u8* data)
+@@ -282,7 +315,11 @@ s32 Platform::Pads::Read(s32 port, s32 slot, u8* data)
      const bool* state = SDL_GetKeyboardState(nullptr);
      for (int key = 0; key < SDL_SCANCODE_COUNT; key++)
      {
@@ -300,6 +393,30 @@ index 9d6926c..0fc10bb 100644
          return;
      }
  
+diff --git a/src/platform/native/ui/bindings.cpp b/src/platform/native/ui/bindings.cpp
+index b0956c9..320e1a9 100644
+--- a/src/platform/native/ui/bindings.cpp
++++ b/src/platform/native/ui/bindings.cpp
+@@ -2,6 +2,9 @@
+ // page (olegpages.cpp, under TWIN_NATIVE), kept in the app's settings (Native::SettingsFolder()/controls.txt) and read by the pad
+ // (pads.cpp's Read, through ReadBindings)
+ #include "ui/bindings.h"
++#ifdef _WIN32
++#include "../../../../native/coop/AdminMenu.h"
++#endif
+ 
+ #include "native.h"
+ 
+@@ -522,6 +525,9 @@ void ReadBindings(const bool* keys, SDL_Gamepad* gamepad, BoundPad* pad)
+     // The mouse's buttons and wheel as keys only in play (in the menus they're the mouse's own), with the window in front (or
+     // holding the mouse)
+     bool mouseHere = playing && (SDL_GetMouseFocus() != nullptr || MouseLookActive());
++#ifdef _WIN32
++    if (Coop::admin.Open() || Coop::admin.held) mouseHere=false;
++#endif
+     SDL_MouseButtonFlags mouse = mouseHere ? SDL_GetMouseState(nullptr, nullptr) : 0;
+     bool wheelUp = false;
+     bool wheelDown = false;
 diff --git a/src/platform/native/ui/fpscounter.cpp b/src/platform/native/ui/fpscounter.cpp
 index 028cc49..cb4f432 100644
 --- a/src/platform/native/ui/fpscounter.cpp
@@ -436,6 +553,64 @@ index f7a1915..3702546 100644
          }
      }
  }
+diff --git a/src/platform/native/ui/mouse.cpp b/src/platform/native/ui/mouse.cpp
+index 1270f99..22eb44a 100644
+--- a/src/platform/native/ui/mouse.cpp
++++ b/src/platform/native/ui/mouse.cpp
+@@ -7,6 +7,9 @@
+ // moves, hidden after 3 seconds still and while playing. Window points are mapped into the game's picture as the display shows it
+ // (the TV's shape, letterboxed in the window)
+ #include "ui/bindings.h"
++#ifdef _WIN32
++#include "../../../../native/coop/AdminMenu.h"
++#endif
+ 
+ #include "native.h"
+ #include "graphics/presenter.h"
+@@ -271,6 +274,9 @@ void MouseFrame()
+     bool playing = controller != nullptr && controller->State() == GameController::StatePlaying;
+     f32 idle = std::chrono::duration<f32>(std::chrono::steady_clock::now() - g_LastMotion).count();
+     bool show = IsOn(OptionMouse) && !playing && idle < IdleSeconds && !Native::GetSettings().headless;
++#ifdef _WIN32
++    if (Coop::admin.Open() && !Native::GetSettings().headless) show=true;
++#endif
+     if (show != g_CursorShown)
+     {
+         g_CursorShown = show;
+diff --git a/src/platform/native/ui/mouselook.cpp b/src/platform/native/ui/mouselook.cpp
+index 421aa78..1d2f437 100644
+--- a/src/platform/native/ui/mouselook.cpp
++++ b/src/platform/native/ui/mouselook.cpp
+@@ -7,6 +7,9 @@
+ // 60 up and down): up to a sensitivity of 5 the mouse tops out there as the stick does, past 5 it pushes on past it (2 at 6 ...
+ // 6 at 10), the part past 1 the camera's turn's boost (bindings.cpp, ScaleCameraTurn)
+ #include "ui/bindings.h"
++#ifdef _WIN32
++#include "../../../../native/coop/AdminMenu.h"
++#endif
+ 
+ #include "native.h"
+ 
+@@ -58,6 +61,9 @@ void AddAtomic(std::atomic<f32>& to, f32 by)
+ 
+ bool WatchMouseLook(void*, SDL_Event* event)
+ {
++#ifdef _WIN32
++    if (Coop::admin.Open()) return true;
++#endif
+     switch (event->type)
+     {
+     case SDL_EVENT_MOUSE_MOTION:
+@@ -145,6 +151,9 @@ void StartMouseLook()
+ void MouseLookFrame()
+ {
+     bool playing = Playing();
++#ifdef _WIN32
++    if (Coop::admin.Open()) playing=false;
++#endif
+     g_InPlay = playing;
+     if (!playing)
+     {
 diff --git a/src/platform/native/ui/options.cpp b/src/platform/native/ui/options.cpp
 index e47e120..9c1311f 100644
 --- a/src/platform/native/ui/options.cpp

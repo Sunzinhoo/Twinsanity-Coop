@@ -239,11 +239,19 @@ int main()
         host.SendChat(Chat::Message,line->id,line->text);
         host.SendChat(Chat::Message,line->id,line->text);
         guest.SendChat(Chat::Message,1,"Tudo bem?");
+        host.SendSkin(2,5110);
+        guest.SendSkin(3,5110);
         Sleep(30);
         assert(!guest.Poll(5150,&g) && g.lines.size() == 1 && g.lines.front().text == line->text);
         Sleep(30);
         assert(!host.Poll(5180,&h) && h.lines.size() == 2 && h.lines.back().text == "Tudo bem?");
         assert(h.lines.front().state == Chat::State::Delivered && guest.rx.seen == 5100);
+        assert(host.PeerSkin()==3 && guest.PeerSkin()==2);
+        assert(host.Send(a));
+        host.SendSkin(0,5181);
+        Sleep(30);
+        assert(guest.Poll(5220,&g) && guest.PeerSkin()==0);
+        std::puts("PASS: independent skins on both sides, reset to original");
     }
     {
         Link host, guest;

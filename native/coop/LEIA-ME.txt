@@ -1,4 +1,4 @@
-CRASH TWINSANITY  |  COOP ONLINE  |  PROTÓTIPO 18 • ATUALIZAÇÕES
+CRASH TWINSANITY  |  COOP ONLINE  |  PROTÓTIPO 19 • SKINS E MOUSE
 Windows x64 • port 1.4.1 • dois jogadores • OpenGL
 
 ATUALIZAÇÃO DOS PROTÓTIPOS 03 A 17
@@ -22,13 +22,26 @@ continua disponível. Os dois jogadores devem usar a mesma versão.
 
 Projeto e downloads em https://github.com/Sunzinhoo/Twinsanity-Coop
 
-TELEPORTE DO ANFITRIÃO
+MENU F2 E SKINS
 
-Quem abriu a sala pode usar F2 durante a partida, fora da pausa e do
-chat. O menu aparece no canto superior esquerdo. A partida continua.
+Pressione F2 durante a partida, fora da pausa e do chat. O menu aparece
+no canto superior esquerdo e a partida continua. O cursor fica livre.
+Clique com o botão esquerdo para selecionar e com o direito para voltar.
+Use a roda do mouse para navegar. F2 fecha o menu e libera a câmera.
 Use as setas para cima e para baixo ou W e S para navegar. Enter
 seleciona, Esc volta e F2 fecha. Na lista de fases, as setas para a
 esquerda e a direita pulam cinco posições.
+
+Quem abriu a sala clica em "Escolher skin". Para o convidado, F2 abre
+diretamente a lista. Cada um escolhe entre Crash, Dr. Cortex, Nina e
+"Original da fase". Os dois veem as escolhas na v19. A skin dura até
+fechar o jogo ou escolher outra, inclusive ao mudar de fase.
+
+A skin muda só a aparência. Os golpes, a colisão e as habilidades
+continuam os do personagem da fase. Algumas animações especiais podem
+usar o modelo original. Os modelos vêm do disco PAL de cada jogador.
+
+TELEPORTE DO ANFITRIÃO
 
 "Ir até" leva você até o parceiro quando ele está jogando. Só você
 se move. Se ele estiver em uma área interna sem acesso direto, entre

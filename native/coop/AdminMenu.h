@@ -11,6 +11,7 @@ bool StartHostLevel(unsigned level);
 
 namespace Coop
 {
+inline constexpr const char* SkinNames[] = {"Original da fase","Crash","Dr. Cortex","Nina"};
 inline constexpr const char* LevelNames[] = {
     "N. Sanity Island", "Jungle Bungle", "Cavern Catastrophe", "Totem Hokum",
     "Iceberg Lab", "Ice Climb", "Slip Slide Icecapades", "High Seas Hi-Jinks",
@@ -20,8 +21,10 @@ inline constexpr const char* LevelNames[] = {
 struct AdminMenu
 {
     static constexpr int Count = sizeof(LevelNames)/sizeof(*LevelNames);
-    enum class Page { Closed, Home, Levels, Confirm };
-    enum class Action { None, Player, Level };
+    enum class Page { Closed, Home, Levels, Confirm, Skins };
+    enum class Action { None, Player, Level, Skin };
+    bool host = false;
+    int skin=0, skinRow=0, first=0;
     bool allowed = false, available = false;
     int row = 0, level = 0, peerLevel = -1;
     Page page = Page::Closed;
@@ -29,9 +32,74 @@ struct AdminMenu
     uint32_t peerSession = 0, peerArea = 0;
     std::string peerName, notice;
     uint64_t until = 0;
+    static constexpr float X=16, Y=16, Width=276, RowsY=47, Pitch=35, RowH=31;
+    static constexpr int Visible=5;
+    int hover=-1;
+    unsigned held=0;
+    int Rows() const { return page==Page::Levels ? Visible : page==Page::Skins ? 4 : page==Page::Home ? 3 : 1; }
+    float Footer() const { return page==Page::Confirm ? 139.f : RowsY+Pitch*Rows()+3; }
+    void Back()
+    {
+        hover=-1;
+        if (page==Page::Confirm) page=row ? Page::Levels : Page::Home;
+        else if (page!=Page::Home && host) page=Page::Home;
+        else Close();
+    }
+    void Choose()
+    {
+        hover=-1;
+        if (page==Page::Skins) { action=Action::Skin; return; }
+        if (!host) return;
+        if (page==Page::Home && row==2) { skinRow=skin; page=Page::Skins; }
+        else if (page==Page::Home && row==1) page=Page::Levels;
+        else if (page==Page::Levels || (page==Page::Home && available && peerLevel>=0)) page=Page::Confirm;
+        else if (row==1 || available) action=row ? Action::Level : Action::Player;
+    }
+    // Input and drawing share reference coordinates, including the scroll offset.
+    void Point(float x,float y,bool click)
+    {
+        if (!Open() || action!=Action::None) return;
+        x-=X; y-=Y;
+        hover=-1;
+        if (x<10 || x>=Width-10) return;
+        if (y>=Footer() && y<Footer()+30)
+        {
+            if (x<97) { hover=10; if (click) Back(); }
+            else if (page==Page::Confirm && x>=131) { hover=11; if (click) Choose(); }
+            else if (page==Page::Levels && x>=194)
+            {
+                hover=x<230 ? 12 : 13;
+                if (click) Scroll(hover==12 ? -Visible : Visible);
+            }
+            return;
+        }
+        if (page==Page::Confirm) return;
+        for (int i=0;i<Rows();++i)
+        {
+            float top=RowsY+i*Pitch;
+            if (y<top || y>=top+RowH) continue;
+            if (page==Page::Home && !i && !available) return;
+            if (page==Page::Levels) level=first+i;
+            else if (page==Page::Skins) skinRow=i;
+            else row=i;
+            hover=i;
+            if (click) Choose();
+            return;
+        }
+    }
+    void Scroll(int delta)
+    {
+        if (page==Page::Levels)
+        {
+            first=std::clamp(first+delta,0,Count-Visible);
+            level=std::clamp(level,first,first+Visible-1);
+        }
+        else if (page==Page::Skins) skinRow=(skinRow+4+delta)%4;
+        else if (page==Page::Home) row=(row+3+delta)%3;
+    }
 
     bool Open() const { return page != Page::Closed; }
-    void Close() { page = Page::Closed; action = Action::None; }
+    void Close() { page = Page::Closed; action = Action::None; hover=-1; }
     void Notify(std::string message, uint64_t now)
     {
         Close();
@@ -46,11 +114,13 @@ struct AdminMenu
             if (!repeat)
             {
                 if (Open()) Close();
-                else { row = available ? 0 : 1; page = Page::Home; notice.clear(); }
+                else { row = available ? 0 : 1; skinRow=skin; page = host ? Page::Home : Page::Skins; notice.clear(); }
             }
             return true;
         }
         if (!Open()) return false;
+        if (action!=Action::None) return true;
+        hover=-1;
         int step = (key == SDL_SCANCODE_UP || key == SDL_SCANCODE_W) ? -1 :
                    (key == SDL_SCANCODE_DOWN || key == SDL_SCANCODE_S) ? 1 : 0;
         if (page == Page::Levels)
@@ -58,21 +128,17 @@ struct AdminMenu
             if (key == SDL_SCANCODE_LEFT) step = -5;
             if (key == SDL_SCANCODE_RIGHT) step = 5;
             level = (level+Count+step)%Count;
+            if (step) first=std::clamp(level-2,0,Count-Visible);
         }
-        else if (page == Page::Home && step && !repeat) row = 1-row;
+        else if (step && !repeat) Scroll(step);
         if (repeat) return true;
         if (key == SDL_SCANCODE_ESCAPE || key == SDL_SCANCODE_BACKSPACE)
         {
-            if (page == Page::Confirm) page = row ? Page::Levels : Page::Home;
-            else if (page == Page::Levels) page = Page::Home;
-            else Close();
+            Back();
         }
         if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER)
         {
-            if (page == Page::Home && row) page = Page::Levels;
-            else if (page == Page::Levels) page = Page::Confirm;
-            else if (page == Page::Home && available && peerLevel >= 0) page = Page::Confirm;
-            else if (row || available) action = row ? Action::Level : Action::Player;
+            Choose();
         }
         return true;
     }
