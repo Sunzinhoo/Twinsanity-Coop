@@ -1,0 +1,292 @@
+#pragma once
+// Windows x64 peers, little endian. One connected UDP socket per game. Only the configured
+// endpoint can send to it. The room code authenticates each datagram, it does not encrypt it.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <bcrypt.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include "../../../native/coop/Chat.h"
+
+namespace Coop
+{
+using U = uint32_t;
+constexpr U Batch = 16, Capacity = 256, Magic = 0x01535754;
+struct Transform
+{
+    float m[4][4];
+    bool Valid(bool root) const
+    {
+        for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c)
+                if (!std::isfinite(m[r][c]) || std::abs(m[r][c]) > (r == 3 && root ? 100000.f : 128.f))
+                    return false;
+        return m[0][3] == 0 && m[1][3] == 0 && m[2][3] == 0 && m[3][3] == 1;
+    }
+};
+
+struct Header
+{
+    U magic, session, sequence, area, fruit, model, count, part;
+    Transform root;
+};
+struct Packet
+{
+    unsigned char mac[32];
+    Header h;
+    Transform joints[Batch];
+};
+static_assert(sizeof(Packet) == 1152);
+
+// Separate from poses so typing works with any model and across map seams.
+struct ChatPacket
+{
+    unsigned char mac[32];
+    struct { U kind, sender, target, id, length; } h;
+    char text[Chat::Limit];
+};
+static_assert(sizeof(ChatPacket) == 212);
+
+// For the 51-joint player and the 1-joint spin, the last datagram has
+// spare space. Carry a short history of one-shots in its unused final slot.
+// The layout, MAC and size of the pose datagrams stay compatible with v06.
+struct SoundEvent
+{
+    U serial;
+    uint16_t id, ageMs;
+    uint8_t volume, pitch, group, reserved;
+};
+struct SoundBatch
+{
+    static constexpr U Tag = 0x31584653;
+    U tag;
+    SoundEvent events[5];
+};
+static_assert(sizeof(SoundBatch)==sizeof(Transform));
+
+// Match level objects by their original placement, even after a stack falls.
+// All positions are in eighths of a map unit. No process-local pointers or IDs.
+struct CrateKey
+{
+    int16_t x, y, z;
+    uint16_t object;
+    bool operator==(const CrateKey&) const = default;
+};
+struct CrateEvent { U serial; CrateKey key; };
+struct CrateBatch
+{
+    static constexpr U Tag = 0x31585243;
+    U tag, reserved;
+    CrateEvent events[10];
+};
+static_assert(sizeof(CrateBatch)==2*sizeof(Transform));
+
+struct Pose
+{
+    Header h{};
+    Transform joints[Capacity]{};
+    SoundBatch sounds{};
+    CrateBatch crates{};
+};
+
+inline bool Newer(U a, U b) { return int32_t(a - b) > 0; }
+
+// Commit only a complete frame. Loss of a fragment keeps the last complete pose on screen.
+struct Receiver
+{
+    Pose current{}, pending{};
+    U mask = 0;
+    uint64_t seen = 0;
+    bool Accept(const Packet& p, uint64_t now)
+    {
+        const Header& h = p.h;
+        if (h.magic != Magic || !h.session || h.count >= Capacity || h.part >= (h.count ? (h.count+Batch-1)/Batch : 1) ||
+            (h.count && (!h.area || !h.root.Valid(true))))
+            return false;
+        if (current.h.session && h.session != current.h.session && now - seen < 2000)
+            return false;
+        if (current.h.session == h.session && !Newer(h.sequence, current.h.sequence))
+            return false;
+        U start = Batch * h.part, n = std::min(Batch, h.count - start);
+        for (U i=0; i<n; ++i)
+            if (!p.joints[i].Valid(false))
+                return false;
+        if (!mask || h.session != pending.h.session || Newer(h.sequence, pending.h.sequence))
+        {
+            pending.h = h;
+            pending.sounds = {};
+            pending.crates = {};
+            mask = 0;
+        }
+        if (h.sequence != pending.h.sequence || h.count != pending.h.count || h.area != pending.h.area ||
+            h.model != pending.h.model || h.fruit != pending.h.fruit)
+            return false;
+        std::copy_n(p.joints, n, pending.joints + start);
+        if (n && n<Batch)
+        {
+            SoundBatch batch;
+            std::memcpy(&batch,&p.joints[Batch-1],sizeof batch);
+            if (batch.tag==SoundBatch::Tag) pending.sounds=batch;
+            if (n <= Batch-3)
+            {
+                CrateBatch crates;
+                std::memcpy(&crates,&p.joints[Batch-3],sizeof crates);
+                if (crates.tag == CrateBatch::Tag && !crates.reserved) pending.crates = crates;
+            }
+        }
+        mask |= 1u << h.part;
+        if (mask != (1u << std::max(1u, (h.count + Batch - 1) / Batch)) - 1)
+            return false;
+        current = pending;
+        mask = 0;
+        seen = now;
+        return true;
+    }
+};
+
+inline bool PrivateAddress(U ip)
+{
+    return (ip >> 24) == 10 || (ip >> 20) == 0xac1 || (ip >> 16) == 0xc0a8 ||
+           (ip >> 22) == 0x191 || (ip >> 24) == 127; // includes 100.64.0.0/10
+}
+
+// Radmin uses 26/8 on its virtual adapter. Never route a 26/8 peer via a
+// wildcard socket. Bind explicitly to the local VPN address from the launcher.
+inline bool RadminAddress(U ip)
+{
+    return ip > 0x1a000000u && ip < 0x1affffffu;
+}
+
+inline bool ConfigureAddresses(sockaddr_in& here, sockaddr_in& there, const char* peer, const char* vpn)
+{
+    if (!peer || inet_pton(AF_INET, peer, &there.sin_addr) != 1) return false;
+    const U target = ntohl(there.sin_addr.s_addr);
+    if (!vpn) return PrivateAddress(target);
+    return RadminAddress(target) && inet_pton(AF_INET, vpn, &here.sin_addr) == 1 &&
+           RadminAddress(ntohl(here.sin_addr.s_addr));
+}
+
+class Link
+{
+    SOCKET fd = INVALID_SOCKET;
+    BCRYPT_ALG_HANDLE sha = nullptr;
+    bool started = false;
+    unsigned char key[32]{};
+    U session = 0, sequence = 0;
+    template<class Datagram> bool Sign(Datagram& p, unsigned char* out)
+    {
+        BCRYPT_HASH_HANDLE hash = nullptr;
+        if (BCryptCreateHash(sha, &hash, nullptr, 0, key, sizeof key, 0)) return false;
+        bool ok = !BCryptHashData(hash, reinterpret_cast<PUCHAR>(&p.h), sizeof(p)-sizeof(p.mac), 0) &&
+                  !BCryptFinishHash(hash, out, sizeof(p.mac), 0);
+        BCryptDestroyHash(hash);
+        return ok;
+    }
+public:
+    Receiver rx;
+    Link() = default;
+    Link(const Link&) = delete;
+    Link& operator=(const Link&) = delete;
+    ~Link()
+    {
+        if (fd != INVALID_SOCKET) closesocket(fd);
+        if (sha) BCryptCloseAlgorithmProvider(sha, 0);
+        if (started) WSACleanup();
+    }
+    bool Open(const char* ip, const char* code, unsigned short local=52568, unsigned short remote=52568)
+    {
+        if (!ip || !code || std::strlen(code) != sizeof key || std::strspn(code,"0123456789abcdef") != sizeof key)
+            return false;
+        std::memcpy(key, code, sizeof key);
+        WSADATA data{};
+        if (WSAStartup(MAKEWORD(2,2), &data)) return false;
+        started = true;
+        sockaddr_in here{}, there{};
+        here.sin_family = there.sin_family = AF_INET;
+        here.sin_port = htons(local);
+        there.sin_port = htons(remote);
+        if (!ConfigureAddresses(here, there, ip, std::getenv("CTCOOP_RADMIN_IP")))
+            return false;
+        if (BCryptOpenAlgorithmProvider(&sha, BCRYPT_SHA256_ALGORITHM, nullptr, BCRYPT_ALG_HANDLE_HMAC_FLAG) ||
+            BCryptGenRandom(nullptr, reinterpret_cast<PUCHAR>(&session), sizeof session, BCRYPT_USE_SYSTEM_PREFERRED_RNG))
+            return false;
+        session |= 1;
+        fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        u_long nonblock = 1;
+        return fd != INVALID_SOCKET && !ioctlsocket(fd,FIONBIO,&nonblock) &&
+               !bind(fd, reinterpret_cast<sockaddr*>(&here), sizeof here) &&
+               !connect(fd, reinterpret_cast<sockaddr*>(&there), sizeof there);
+    }
+    bool Send(const Pose& pose)
+    {
+        if (pose.h.count >= Capacity) return false;
+        Packet p{};
+        p.h = pose.h;
+        p.h.magic = Magic;
+        p.h.session = session;
+        p.h.sequence = ++sequence;
+        for (U start=0; start<std::max(1u,pose.h.count); start+=Batch)
+        {
+            p.h.part = start/Batch;
+            U n=std::min(Batch,pose.h.count-start);
+            std::copy_n(pose.joints+start,n,p.joints);
+            if (n && n<Batch)
+                std::memcpy(&p.joints[Batch-1],&pose.sounds,sizeof pose.sounds);
+            if (n && n<=Batch-3)
+                std::memcpy(&p.joints[Batch-3],&pose.crates,sizeof pose.crates);
+            if (!Sign(p,p.mac) || send(fd,reinterpret_cast<const char*>(&p),sizeof p,0) != sizeof p)
+                return false;
+        }
+        return true;
+    }
+    void SendChat(U kind, U id, std::string_view text)
+    {
+        if (!rx.current.h.session || !id || text.size() > Chat::Limit) return;
+        ChatPacket p{};
+        p.h = {kind,session,rx.current.h.session,id,U(text.size())};
+        if (!text.empty()) std::memcpy(p.text,text.data(),text.size());
+        if (Sign(p,p.mac)) send(fd,reinterpret_cast<const char*>(&p),sizeof p,0);
+    }
+
+    bool Poll(uint64_t now, Chat* messages = nullptr)
+    {
+        bool updated = false;
+        for (int i=0; i<64; ++i)
+        {
+            Packet p;
+            int got = recv(fd,reinterpret_cast<char*>(&p),sizeof p,0);
+            if (got == SOCKET_ERROR) break;
+            unsigned char expected[32];
+            if (messages && got == sizeof(ChatPacket))
+            {
+                ChatPacket msg;
+                std::memcpy(&msg,&p,sizeof msg);
+                const auto& h = msg.h;
+                if (!h.sender || h.sender != rx.current.h.session || h.sender != messages->peer ||
+                    h.target != session || h.length > Chat::Limit || !Sign(msg,expected)) continue;
+                unsigned diff = 0;
+                for (unsigned j=0; j<sizeof expected; ++j) diff |= expected[j]^msg.mac[j];
+                if (diff) continue;
+                if (h.kind == Chat::Ack && !h.length) messages->Confirm(h.id);
+                if (h.kind == Chat::Message && messages->Receive(h.id,{msg.text,h.length},now))
+                    SendChat(Chat::Ack,h.id,{});
+                continue;
+            }
+            if (got != sizeof p || !Sign(p,expected)) continue;
+            unsigned diff = 0;
+            for (unsigned j=0; j<sizeof expected; ++j) diff |= expected[j]^p.mac[j];
+            if (!diff && rx.Accept(p,now)) updated = true;
+        }
+        return updated;
+    }
+};
+}

@@ -1,0 +1,16 @@
+build/
+*.zip
+*.exe
+*.dll
+*.iso
+*.log
+*.pfx
+*.key
+*.pem
+*.p12
+User/
+Logs/
+__pycache__/
+*.pyc
+local.json
+.env

@@ -1,0 +1,565 @@
+diff --git a/native/CMakeLists.txt b/native/CMakeLists.txt
+index 027b09f..f2ed6c9 100644
+--- a/native/CMakeLists.txt
++++ b/native/CMakeLists.txt
+@@ -293,6 +293,7 @@ if(WIN32)
+     target_link_libraries(twinsanity PRIVATE winmm)
+     # The update check's one HTTPS request (src/platform/native/updatecheck.cpp: Windows' own WinHTTP)
+     target_link_libraries(twinsanity PRIVATE winhttp)
++    target_link_libraries(twinsanity PRIVATE ws2_32 bcrypt)
+     # The program's icon (native/icon/AppIcon.ico, 16 to 256 pixels, drawn by native/tools/draw_icon.py) and its version
+     # information, as resources (SDL's window takes icon 1 too)
+     set(TWIN_ICON ${CMAKE_CURRENT_SOURCE_DIR}/icon/AppIcon.ico)
+diff --git a/native/tools/make_stubs.py b/native/tools/make_stubs.py
+index 0e82718..582ebd6 100644
+--- a/native/tools/make_stubs.py
++++ b/native/tools/make_stubs.py
+@@ -122,7 +122,7 @@ def system_symbols():
+         for folder in (TOOLS.parent / "x86_64-w64-mingw32" / "lib", TOOLS.parent / "lib"):
+             for name in ("libucrt.a", "libucrtbase.a", "libmsvcrt.a", "libmingwex.a", "libmingw32.a", "libc++.a", "libunwind.a",
+                          "libkernel32.a", "libuser32.a", "libwinpthread.a", "libpthread.a", "libm.a", "libmoldname.a",
+-                         "libapi-ms-win-crt-runtime-l1-1-0.a"):
++                         "libws2_32.a", "libbcrypt.a", "libapi-ms-win-crt-runtime-l1-1-0.a"):
+                 if (folder / name).exists():
+                     libraries.append(str(folder / name))
+         libraries += host.host_libs()
+diff --git a/src/game/commandsgame.cpp b/src/game/commandsgame.cpp
+index b550793..a2023ce 100644
+--- a/src/game/commandsgame.cpp
++++ b/src/game/commandsgame.cpp
+@@ -1,4 +1,7 @@
+ #include "game/commands.h"
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++#include "coop.h"
++#endif
+ 
+ #include "game/agentparts.h"
+ #include "game/agents.h"
+@@ -469,6 +472,9 @@ void PickUpWumpaCommand::ExecuteOn(GameNode* node)
+     }
+ 
+     oleg->wumpaToAdd = static_cast<u8>(oleg->wumpaToAdd + wumpaFruit);
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    Coop::Fruit(wumpaFruit);
++#endif
+ }
+ 
+ namespace
+diff --git a/src/game/commandsnode.cpp b/src/game/commandsnode.cpp
+index a0930a1..3d3062d 100644
+--- a/src/game/commandsnode.cpp
++++ b/src/game/commandsnode.cpp
+@@ -27,6 +27,10 @@
+ #include "game/collision.h"
+ #include "game/layout.h"
+ #include "game/sound.h"
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++#include "coop.h"
++#include "../../native/coop/CrateSignals.h"
++#endif
+ 
+ #include <utility>
+ 
+@@ -819,6 +823,9 @@ void SetBehaviourPriorityCommand::Execute(TimeClock*, BehaviourRunner* runner, B
+ void CreateCrateContentsCommand::Execute(TimeClock*, BehaviourRunner* runner, BehaviourLevel*)
+ {
+     InstanceContext* instance = NodeOf(runner)->owner;
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    Coop::CrateBroken(instance);
++#endif
+     auto* node = static_cast<AgentNode*>(GetGameNode(&instance->nodes, NodeCrate));
+     CreateCrateContents(this, node->agent, instance, runner);
+ }
+@@ -1324,6 +1331,10 @@ void DoAnimationCommand::ExecuteOn(GameNode* node)
+                                                                   : agent->properties;
+         u16 animationId;
+         GetObjectAnimationId(&animationId, object, slot);
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++        if (instance->nodes.mask & (1u << NodeCrate))
++            Coop::CrateAnimation(instance, slot, animationId);
++#endif
+         model->SetOgi(ogi, object->header.reactJoints, object->header.exitPoints);
+         OgiAnimator* animator = model->animator;
+         if (animator != nullptr)
+@@ -1619,6 +1630,12 @@ void DoSoundCommand::ExecuteOn(GameNode* node)
+             u32 group = flags.group;
+             f32 played = hasLevel ? level : -1.0f;
+             f32 playedScale = hasScale ? scale : -1.0f;
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++            Coop::PlayerSound(instance, sound, group, played, playedScale, kept);
++            // Some crates have no contents. Capture their break cue too.
++            if (sound == 21 && group == EffectsGroup)
++                Coop::CrateBroken(instance);
++#endif
+             if (flags.unplaced != 0)
+             {
+                 if (kept == 0)
+diff --git a/src/game/ogi.cpp b/src/game/ogi.cpp
+index e48e7b5..730230c 100644
+--- a/src/game/ogi.cpp
++++ b/src/game/ogi.cpp
+@@ -1,4 +1,7 @@
+ #include "game/animation.h"
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++#include "coop.h"
++#endif
+ 
+ #include "game/chunkdata.h"
+ #include "game/clock.h"
+@@ -378,6 +381,10 @@ void ModelNode::Draw(const Matrix4x4* matrix, const Matrix4x4* chunkMatrix, Chun
+         }
+         else
+         {
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++            // DrawOgi applies inverse bind matrices in place. Capture the unmodified pose first.
++            Coop::Capture(owner, drawnOgi, drawnAnimator->matrices);
++#endif
+             DrawOgi(drawnOgi, matrix, &drawnAnimator->matrices, &drawnAnimator->blendShapes, lights, mode);
+         }
+ 
+@@ -409,6 +416,9 @@ void DrawQueuedInstances()
+     constexpr s32 LastSlot = sizeof(g_DrawnInstances) / sizeof(g_DrawnInstances[0]) - 1;
+     if (g_DrawnInstanceCount == 0)
+     {
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++        Coop::DrawPartner();
++#endif
+         return;
+     }
+ 
+@@ -438,4 +448,8 @@ void DrawQueuedInstances()
+     {
+         draw(g_DrawnInstances[index], Clipped);
+     }
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    // The local player may be culled or using a different model (e.g. spinning).
++    Coop::DrawPartner();
++#endif
+ }
+diff --git a/src/game/particletrails.cpp b/src/game/particletrails.cpp
+index 92e38a0..92dee88 100644
+--- a/src/game/particletrails.cpp
++++ b/src/game/particletrails.cpp
+@@ -18,6 +18,9 @@
+ #include "game/place.h"
+ #include "game/reference.h"
+ #include "game/sound.h"
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++#include "../../native/coop/StepSignals.h"
++#endif
+ 
+ #include <cstddef>
+ #include <cstdint>
+@@ -415,7 +418,9 @@ s32 StepTrail(TrailArguments* trail, TimeClock* clock, ObjectNode* node, s32 emi
+     }
+ 
+     u32 seen = instance->seen;
+-    if (sound != NoSoundId && emits && seen < InstanceContext::SoundSeenLimit)
++    bool audible = sound != NoSoundId && emits && seen < InstanceContext::SoundSeenLimit;
++    f32 pitch = 1.0f;
++    if (audible)
+     {
+         if (!framed)
+         {
+@@ -439,7 +444,7 @@ s32 StepTrail(TrailArguments* trail, TimeClock* clock, ObjectNode* node, s32 emi
+             }
+         }
+ 
+-        f32 pitch = trail->bits.pitchGiven ? trail->pitch : 1.0f;
++        pitch = trail->bits.pitchGiven ? trail->pitch : 1.0f;
+         if (trail->bits.randomPitch)
+         {
+             pitch = pitch + RandomSignedTimes(trail->randomPitch);
+@@ -453,6 +458,18 @@ s32 StepTrail(TrailArguments* trail, TimeClock* clock, ObjectNode* node, s32 emi
+         PlaySoundByIdAt(volume, pitch, sound, group, instance->chunk, RowOf(&frame, PositionRow), ListenerVoiceKind(), -1);
+     }
+ 
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    // Use actual animation contacts, including sand puffs without a voice.
++    if (emits && framed && kind == TrailArguments::KindAnimation && surface &&
++        (contact == ContactStep1 || contact == ContactStep2) &&
++        (audible || (surface->surfaceId == SandSurface && system == NoParticleSystem)))
++    {
++        const auto& foot = *RowOf(&frame, PositionRow);
++        Coop::PlayerStep(instance, unsigned(surface - g_CollisionSurfaces.surfaces), contact,
++                         foot.x, foot.z, volume, pitch, audible);
++    }
++#endif
++
+     if (trail->bits.shakesCamera && emits)
+     {
+         if (!framed)
+diff --git a/src/platform/native/pads.cpp b/src/platform/native/pads.cpp
+index f78a1f3..5369716 100644
+--- a/src/platform/native/pads.cpp
++++ b/src/platform/native/pads.cpp
+@@ -5,6 +5,9 @@
+ #include "fixes.h"
+ #include "platform/pads.h"
+ #include "ui/bindings.h"
++#ifdef _WIN32
++#include "../../../native/coop/ChatInput.h"
++#endif
+ 
+ #include <SDL3/SDL.h>
+ 
+@@ -230,6 +233,9 @@ bool g_QuitAsked = false;
+ 
+ bool WatchPadEvents(void*, SDL_Event* event)
+ {
++#ifdef _WIN32
++    if (Coop::chatInput.Event(*event)) return true;
++#endif
+     if (event->type == SDL_EVENT_KEY_DOWN && event->key.scancode > SDL_SCANCODE_UNKNOWN &&
+         event->key.scancode < SDL_SCANCODE_COUNT)
+     {
+@@ -259,6 +265,9 @@ s32 Platform::Pads::Read(s32 port, s32 slot, u8* data)
+     }
+ 
+     SDL_PumpEvents();
++#ifdef _WIN32
++    Coop::chatInput.Pumped(Coop::chat.editing ? SDL_GetKeyboardFocus() : nullptr);
++#endif
+     if (g_QuitAsked)
+     {
+         // Quitting: the saves and settings are written as they're made, so nothing is left to keep
+@@ -282,7 +291,11 @@ s32 Platform::Pads::Read(s32 port, s32 slot, u8* data)
+     const bool* state = SDL_GetKeyboardState(nullptr);
+     for (int key = 0; key < SDL_SCANCODE_COUNT; key++)
+     {
++#ifdef _WIN32
++        keys[key] = Coop::chatInput.Key(key,state[key],g_Latched[key]);
++#else
+         keys[key] = state[key] || g_Latched[key];
++#endif
+         g_Latched[key] = false;
+     }
+ 
+diff --git a/src/platform/native/quickstart.cpp b/src/platform/native/quickstart.cpp
+index 9d6926c..0fc10bb 100644
+--- a/src/platform/native/quickstart.cpp
++++ b/src/platform/native/quickstart.cpp
+@@ -3,10 +3,48 @@
+ // intro movie, and no level title card once playing. Checked once a frame (Platform::Pads::Read)
+ #include "game/gamecontroller.h"
+ #include "native.h"
++#include <cstdlib>
++#include <cstring>
+ 
+ namespace
+ {
+ bool g_Quick = false;
++
++// The coop launcher only skips the boot movies and the initial Start prompt.
++// Let the engine load the title normally, including saves and menu resources.
++void LauncherStartup(GameController* controller)
++{
++    static bool pending = [] {
++        const char* value = std::getenv("CTCOOP_SKIP_INTRO");
++        return value && std::strcmp(value,"1") == 0;
++    }();
++    if (!pending) return;
++    if (controller->NextState() == GameController::StateVivendiLogo)
++    {
++        if (controller->progress.startChunk.length != 0)
++        {
++            pending = false;
++            return;
++        }
++        controller->SetNextState(GameController::StateLoadingTitle);
++        Native::Log("coop: skipping startup logos");
++    }
++    else if (controller->State() == GameController::StateTitle &&
++             controller->frame - controller->stateFrame >= 2)
++    {
++        pending = false;
++        if (controller->NextState() == GameController::NoState)
++        {
++            controller->SetNextState(GameController::StateMainMenu);
++            Native::Log("coop: opening main menu");
++        }
++    }
++    else if (controller->State() == GameController::StateMainMenu ||
++             controller->State() == GameController::StatePlaying)
++    {
++        pending = false;
++    }
++}
+ }
+ 
+ namespace Native
+@@ -19,8 +57,10 @@ void SetQuickStart(bool quick)
+ void QuickStartFrame()
+ {
+     GameController* controller = G_GameController;
+-    if (!g_Quick || controller == nullptr)
++    if (controller == nullptr) return;
++    if (!g_Quick)
+     {
++        LauncherStartup(controller);
+         return;
+     }
+ 
+diff --git a/src/platform/native/ui/fpscounter.cpp b/src/platform/native/ui/fpscounter.cpp
+index 028cc49..cb4f432 100644
+--- a/src/platform/native/ui/fpscounter.cpp
++++ b/src/platform/native/ui/fpscounter.cpp
+@@ -7,6 +7,9 @@
+ #include "ui/overlayinternal.h"
+ 
+ #include "fixes.h"
++#ifdef _WIN32
++#include "coop.h"
++#endif
+ 
+ #include <algorithm>
+ #include <atomic>
+@@ -67,10 +70,10 @@ s32 FpsCounterValue()
+     return g_Shown ? g_Value.load() : -1;
+ }
+ 
+-void AddFpsCounter(std::vector<OverlayFrame::Command>* commands, int pixelWidth, int pixelHeight)
++static void AddBadge(std::vector<OverlayFrame::Command>* commands, int pixelWidth, int pixelHeight,
++                     const std::string& text, bool right)
+ {
+-    s32 value = FpsCounterValue();
+-    if (value < 0 || pixelWidth <= 0 || pixelHeight <= 0)
++    if (pixelWidth <= 0 || pixelHeight <= 0)
+     {
+         return;
+     }
+@@ -90,9 +93,12 @@ void AddFpsCounter(std::vector<OverlayFrame::Command>* commands, int pixelWidth,
+     TextStyle style;
+     style.font = OverlayFont::BodyBold;
+     style.size = TextSize;
+-    style.colour = Hex(0xffffff);
+-    std::string text = std::to_string(value) + " FPS";
++    style.colour = Hex(right ? 0x7eeaff : 0xffffff);
+     f32 width = OverlayTextWidth(text, style);
++    if (right)
++    {
++        left = 1280.0f - left - width - Padding * 2.0f;
++    }
+ 
+     // Drawn whatever clip the frame's commands left
+     OverlayFrame::Command noClip{};
+@@ -116,4 +122,15 @@ void AddFpsCounter(std::vector<OverlayFrame::Command>* commands, int pixelWidth,
+     line.textStyle = style;
+     commands->push_back(line);
+ }
++
++void AddFpsCounter(std::vector<OverlayFrame::Command>* commands, int pixelWidth, int pixelHeight)
++{
++    s32 value = FpsCounterValue();
++    if (value >= 0)
++        AddBadge(commands, pixelWidth, pixelHeight, std::to_string(value) + " FPS", false);
++#ifdef _WIN32
++    if (const char* status = Coop::Status())
++        AddBadge(commands, pixelWidth, pixelHeight, status, true);
++#endif
++}
+ }
+diff --git a/src/platform/native/ui/levelselect.cpp b/src/platform/native/ui/levelselect.cpp
+index f7a1915..3702546 100644
+--- a/src/platform/native/ui/levelselect.cpp
++++ b/src/platform/native/ui/levelselect.cpp
+@@ -53,6 +53,7 @@ bool g_Session = false;
+ // the title's frames waited first
+ s32 g_FromPlay = -1;
+ u32 g_TitleFrames = 0;
++bool g_HostTransfer = false;
+ 
+ // Whether the save code has no operation under way (nor its device)
+ bool SaveCodeIdle()
+@@ -88,11 +89,11 @@ bool CanStartLevel()
+     return IsOn(OptionLevelSelect) && controller != nullptr && controller->State() == GameController::StateMainMenu;
+ }
+ 
+-void StartLevel(u32 level)
++static void BeginLevel(u32 level)
+ {
+     GameController* controller = G_GameController;
+     s32 area = FirstArea(level);
+-    if (level >= LevelCount || area < 0 || !CanStartLevel())
++    if (level >= LevelCount || area < 0 || !controller || controller->State() != GameController::StateMainMenu)
+     {
+         return;
+     }
+@@ -116,6 +117,26 @@ void StartLevel(u32 level)
+                 LevelChunks[level]);
+ }
+ 
++void StartLevel(u32 level)
++{
++    if (CanStartLevel()) BeginLevel(level);
++}
++
++// The co-op host uses the existing title transition and isolated memory
++// card without enabling or persisting the single-player level select.
++bool StartHostLevel(unsigned level)
++{
++    auto* controller = G_GameController;
++    if (!controller || controller->State() != GameController::StatePlaying || g_FromPlay >= 0 ||
++        level >= LevelCount || FirstArea(level) < 0 || !SaveCodeIdle()) return false;
++    g_HostTransfer = true;
++    g_FromPlay = static_cast<s32>(level);
++    g_TitleFrames = 0;
++    controller->QuitToTitle();
++    Native::Log("coop: host selected level %u",level);
++    return true;
++}
++
+ void StartLevelFromPlay(u32 level)
+ {
+     GameController* controller = G_GameController;
+@@ -125,6 +146,7 @@ void StartLevelFromPlay(u32 level)
+     }
+ 
+     // As the pause menu's quit does, then on from the title (LevelSelectFrame)
++    g_HostTransfer = false;
+     g_FromPlay = static_cast<s32>(level);
+     g_TitleFrames = 0;
+     controller->QuitToTitle();
+@@ -172,8 +194,14 @@ void LevelSelectFrame()
+         else if (state == GameController::StateMainMenu)
+         {
+             const u32 level = static_cast<u32>(g_FromPlay);
++            if (g_HostTransfer && !SaveCodeIdle()) return;
+             g_FromPlay = -1;
+-            StartLevel(level);
++            if (g_HostTransfer)
++            {
++                g_HostTransfer = false;
++                BeginLevel(level);
++            }
++            else StartLevel(level);
+         }
+     }
+ }
+diff --git a/src/platform/native/ui/options.cpp b/src/platform/native/ui/options.cpp
+index e47e120..9c1311f 100644
+--- a/src/platform/native/ui/options.cpp
++++ b/src/platform/native/ui/options.cpp
+@@ -5,6 +5,10 @@
+ #include "ui/bindings.h"
+ #include "ui/nativeui.h"
+ #include "ui/overlay.h"
++#ifdef _WIN32
++#include "../../../../native/coop/Chat.h"
++#include "../../../../native/coop/AdminMenu.h"
++#endif
+ 
+ #include "native.h"
+ #include "audio/volumes.h"
+@@ -242,6 +246,9 @@ bool WatchEvent(void*, SDL_Event* event)
+         g_FocusPauseDue = false;
+         break;
+     case SDL_EVENT_KEY_DOWN:
++#ifdef _WIN32
++        if (Coop::chat.editing || Coop::admin.Open()) break;
++#endif
+         if (event->key.repeat)
+         {
+             break;
+diff --git a/src/platform/native/ui/overlay.cpp b/src/platform/native/ui/overlay.cpp
+index 7778431..f8d47f6 100644
+--- a/src/platform/native/ui/overlay.cpp
++++ b/src/platform/native/ui/overlay.cpp
+@@ -2,6 +2,12 @@
+ // the bundled fonts (native/third_party/fonts) read with stb_truetype for their (native/third_party/fonts/README.md: Luckiest Guy under the Apache License 2.0, Fredoka under the SIL Open Font License),
+ // and the window's points mapped into the 1280 x 720 reference space
+ #include "ui/overlayinternal.h"
++#ifdef _WIN32
++#include "../../../../native/coop/PartnerTag.h"
++#include "../../../../native/coop/ChatOverlay.h"
++#include "../../../../native/coop/AdminOverlay.h"
++#include "graphics/png.h"
++#endif
+ 
+ #include "native.h"
+ 
+@@ -324,6 +330,23 @@ OverlayFrame& RecordingFrame()
+ 
+ void SubmitFrame()
+ {
++#ifdef _WIN32
++    Coop::DrawChat(g_Frame);
++    if (Coop::partnerTag.Draw(g_Frame, g_WindowPixelWidth, g_WindowPixelHeight))
++    {
++        // Opt-in test capture. Headless game dumps normally omit the native UI.
++        static const char* shot = std::getenv("TWIN_SWEEP_LEVEL") ? std::getenv("TWIN_COOP_TAG_SHOT") : nullptr;
++        static int frames;
++        if (shot && ++frames == 12)
++        {
++            std::vector<u32> pixels;
++            if (RenderFrameOffscreen(1280,720,&pixels) && WritePng(shot,pixels.data(),1280,720))
++                Native::Log("coop test: partner tag %.3f %.3f, %zu letters",
++                            Coop::partnerTag.x, Coop::partnerTag.y, Coop::partnerTag.name.size());
++        }
++    }
++    Coop::DrawAdmin(g_Frame,Coop::chat.now);
++#endif
+     std::lock_guard<std::mutex> lock(g_SubmitLock);
+     g_Submitted = g_Recording;
+ }
+diff --git a/src/platform/native/ui/overlayrender.cpp b/src/platform/native/ui/overlayrender.cpp
+index 07768a3..9c09dc3 100644
+--- a/src/platform/native/ui/overlayrender.cpp
++++ b/src/platform/native/ui/overlayrender.cpp
+@@ -17,6 +17,7 @@
+ #include <chrono>
+ #include <cmath>
+ #include <cstddef>
++#include <cstdlib>
+ #include <cstring>
+ #include <map>
+ #include <memory>
+@@ -732,6 +733,24 @@ bool RenderFrameOffscreen(u32 width, u32 height, std::vector<u32>* pixels)
+     gpu.Viewport(0, 0, static_cast<s32>(width), static_cast<s32>(height));
+     gpu.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+     gpu.Clear(Hw::ClearColour);
++#ifdef _WIN32
++    // The co-op headless check needs the game underneath the label to check
++    // placement. Use the latest TV picture, scaled to the test's 16:9 target.
++    if (std::getenv("TWIN_SWEEP_LEVEL") && std::getenv("TWIN_COOP_TAG_SHOT"))
++    {
++        const auto& picture = NativeGraphics::LastPicture();
++        if (picture.width && picture.height && picture.pixels.size() >= size_t(picture.width)*picture.height)
++        {
++            std::vector<u32> background(size_t(width)*height);
++            for (u32 y=0; y<height; ++y)
++                for (u32 x=0; x<width; ++x)
++                    background[(height-1-y)*width+x] =
++                        picture.pixels[(y*picture.height/height)*picture.width+x*picture.width/width];
++            gpu.BindTexture(texture);
++            gpu.TexSubImage(0,0,0,width,height,Hw::FormatRgba8,background.data());
++        }
++    }
++#endif
+     // The frame recorded last (the game's thread is this one in headless runs)
+     NoteWindow(static_cast<int>(width), static_cast<int>(height), 1.0f);
+     DrawFrame(g_Shots, gpu, RecordingFrame().Commands(), static_cast<int>(width), static_cast<int>(height));
+diff --git a/src/platform/native/ui/trail.cpp b/src/platform/native/ui/trail.cpp
+index c065cca..e2c63a6 100644
+--- a/src/platform/native/ui/trail.cpp
++++ b/src/platform/native/ui/trail.cpp
+@@ -6,6 +6,9 @@
+ #include "ui/nativeui.h"
+ 
+ #include "native.h"
++#ifdef _WIN32
++#include "coop.h"
++#endif
+ 
+ #include "game/chunkdata.h"
+ #include "game/gamecontroller.h"
+@@ -186,6 +189,9 @@ void NativeUi::TrailFrame()
+ 
+     ChunkData* chunk = player != nullptr ? player->chunk : nullptr;
+     const char* name = chunk != nullptr ? chunk->name.string : nullptr;
++#ifdef _WIN32
++    Coop::Frame(player, name, state == GameController::StatePlaying);
++#endif
+     if (name != nullptr && g_LastChunk != name)
+     {
+         g_LastChunk = name;

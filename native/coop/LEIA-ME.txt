@@ -1,0 +1,240 @@
+CRASH TWINSANITY  |  COOP ONLINE  |  PROTÓTIPO 18 • ATUALIZAÇÕES
+Windows x64 • port 1.4.1 • dois jogadores • OpenGL
+
+ATUALIZAÇÃO DOS PROTÓTIPOS 03 A 17
+
+Fechem o jogo e o launcher. Nos dois PCs, substituam Jogar-Coop.exe,
+CrashTwinsanity.exe e LEIA-ME.txt dentro da pasta CoopOnline.
+Mantenham a pasta User. A atualização preserva os saves e o nickname.
+
+ATUALIZAÇÕES PELO GITHUB
+
+A partir da v18, Jogar-Coop.exe consulta a versão mais recente ao abrir.
+Se houver atualização, aguarde o download e o reinício do launcher.
+O instalador verifica a assinatura e o conteúdo antes de trocar os três
+arquivos acima. A pasta User, os logs e a imagem do disco ficam intactos.
+
+Se você começar a usar o launcher durante a busca, a instalação automática
+fica para a próxima abertura. Na engrenagem, use "Verificar agora" para
+instalar manualmente ou desmarque "Atualizar ao abrir o launcher" e salve.
+Feche o jogo para atualizar. Sem acesso ao GitHub, a versão instalada
+continua disponível. Os dois jogadores devem usar a mesma versão.
+
+Projeto e downloads em https://github.com/Sunzinhoo/Twinsanity-Coop
+
+TELEPORTE DO ANFITRIÃO
+
+Quem abriu a sala pode usar F2 durante a partida, fora da pausa e do
+chat. O menu aparece no canto superior esquerdo. A partida continua.
+Use as setas para cima e para baixo ou W e S para navegar. Enter
+seleciona, Esc volta e F2 fecha. Na lista de fases, as setas para a
+esquerda e a direita pulam cinco posições.
+
+"Ir até" leva você até o parceiro quando ele está jogando. Só você
+se move. Se ele estiver em uma área interna sem acesso direto, entre
+na fase correspondente e aproxime-se da passagem antes de tentar de novo.
+"Escolher fase" oferece 16 destinos, mesmo com a sala vazia.
+
+Salve antes de trocar de fase. Ao confirmar com Enter, você perde o
+progresso não salvo. O jogo passa pelo título e carrega a fase com um
+save separado. Volte ao título normalmente para usar o save da campanha.
+
+CHAT NO JOGO
+
+Pressione T durante a partida, inclusive quando ainda estiver sozinho
+na sala. Enquanto aparecer "Aguardando parceiro", as mensagens ficam
+marcadas como "só aqui". Elas não serão enviadas quando alguém entrar.
+Digite até 160 caracteres e aperte Enter para enviar ou Esc para cancelar.
+Enquanto você digita, a partida continua e o teclado controla o chat.
+
+As mensagens aparecem no canto inferior esquerdo por 9 segundos.
+Pressione T para rever as mais recentes. Você vê seu parceiro pelo
+nickname dele e suas próprias mensagens como "Você". Se o outro jogo
+não confirmar a entrega em 8 segundos, aparece "não enviada".
+
+O histórico fica só na memória do jogo.
+O texto passa pela rede da partida sem criptografia própria.
+
+PULAR INTRODUÇÃO
+
+Antes de abrir ou entrar na sala, clique na engrenagem no canto
+superior direito do launcher. Ative "Pular introdução" e clique em
+"Salvar". Na próxima abertura, o jogo carrega o menu principal sem
+os vídeos iniciais e sem pedir Start. As cenas da campanha continuam.
+
+A opção vem desligada. Cada pessoa escolhe no próprio PC. Para voltar
+à abertura normal, desative a opção e salve. Cancelar ou Esc descarta
+a mudança. A preferência fica em User\skip-intro.txt.
+
+COMO JOGAR
+
+1. Cada pessoa precisa desta mesma versão em seu PC e de sua própria
+   imagem PAL (Europa/Austrália, SLES-52568). Extraia a pasta CoopOnline
+   completa em um local onde possa salvar arquivos.
+
+2. Entrem na mesma rede local ou VPN de confiança. Para usar o Radmin
+   VPN, uma pessoa cria uma rede no Radmin e a outra entra nela.
+   Mantenham o Radmin ligado durante a partida. Usem a pasta completa
+   desta versão nos dois PCs, incluindo Jogar-Coop.exe e CrashTwinsanity.exe.
+   A sala não tem senha nem aprovação. O primeiro jogador que concluir a
+   conexão pela rede escolhida ocupa a segunda vaga.
+
+3. Nos dois PCs, abram Jogar-Coop.exe e preencham "Seu nickname".
+
+   Use até 16 caracteres. Letras com acentos do português, números,
+   espaços, ponto, hífen e _ são aceitos. Inclua uma letra ou um número.
+   Se deixar em branco, o anfitrião será "Jogador 1" e o parceiro será
+   "Jogador 2". O launcher salva a escolha em User\nickname.txt ao
+   abrir ou entrar na sala. Para mudar, edite o campo na próxima partida.
+
+   Apenas o outro jogador vê seu nickname acima do seu personagem.
+   Na sua tela, só aparece o nome dele. Use um apelido que você aceite
+   compartilhar com a pessoa que entrar na sala.
+
+   Quem cria a sala
+   • Selecione "Criar sala" e escolha a rede em comum. No Radmin VPN,
+     use o IP que começa com 26. Pressione F5 para atualizar a lista.
+   • Clique em "Copiar IP", envie esse IP ao amigo e clique em "Abrir sala".
+   • O servidor e o jogo começam juntos. O launcher fica minimizado.
+     Você já pode jogar. O parceiro entra sem interromper sua partida.
+   • Enquanto a vaga estiver livre, mantenha o launcher aberto. Se quiser
+     continuar sozinho, restaure a janela e clique em "Fechar sala".
+     Fechar o jogo também encerra a sala.
+
+   Quem entra na sala
+   • Selecione "Entrar na sala". Cole somente o IPv4 de quem abriu a sala.
+   • Clique em "Conectar". O launcher seleciona a rede e abre o jogo
+     automaticamente. Não é necessário enviar seu IP de volta.
+
+   Quando a conexão estiver pronta, o launcher fecha e a partida continua.
+   Para trocar de parceiro, fechem o jogo e abram uma nova sala.
+
+4. Se o jogo pedir a imagem do disco, selecione seu próprio arquivo ISO.
+   Para o primeiro teste, cheguem à praia. Saiam de diálogos e do menu de
+   pausa. Andem alguns passos em direções diferentes para evitar que os
+   dois personagens fiquem sobrepostos. Usem os controles normais.
+
+5. Quando aparecer "Dupla online", procure o parceiro com iluminação
+   azulada. Colete uma fruta Wumpa e confira se o outro recebeu o bônus.
+   Para sair, fechem o jogo. Para jogar sozinho, usem o jogo original.
+
+O QUE ESTA VERSÃO COMPARTILHA
+
+O mod envia até 60 poses por segundo e calcula o movimento entre elas
+a cada quadro do jogo, incluindo a rotação e as articulações do parceiro.
+Para reduzir os trancos da rede, a imagem do parceiro fica cerca de
+33 a 65 ms atrás dos dados recebidos. Seus comandos continuam locais.
+Para ver 60 quadros por segundo, o jogo precisa rodar a pelo menos 60 FPS.
+
+No mesmo trecho do mapa, você pode ouvir os passos, o pulo, a aterrissagem,
+o giro e o arrastão do parceiro. A posição dele determina a direção e
+o volume. Os efeitos do parceiro começam com 75% do volume da ação e
+seguem o ajuste de efeitos do seu jogo. A distância pode silenciá-los.
+Para testar o arrastão, fiquem próximos na praia e apertem o botão de
+agachar enquanto correm. Agachar parado não dispara o som do arrastão.
+
+O som de cada passo acompanha o piso em que seu parceiro pisa.
+Na areia da praia, você também vê a poeira e as pegadas dele.
+Para conferir, fique parado enquanto seu amigo corre perto de você
+pela areia e entra na água. Depois troquem de lugar.
+
+Cada PC toca os sons do próprio disco. Música, falas,
+inimigos e ambiente continuam locais. Durante pausas, troca de trecho
+ou falhas na rede, alguns efeitos podem ser descartados.
+
+CAIXAS
+
+Quando você quebra uma caixa de madeira, o parceiro vê os pedaços
+voarem e ouve a quebra. Depois de 6 segundos, a caixa volta só
+para ele. Ele pode quebrá-la e pegar o conteúdo. No seu jogo, a caixa
+continua quebrada até o próprio jogo restaurá-la. Vale para os dois lados.
+
+Se os dois quebrarem a mesma caixa ao mesmo tempo, cada jogo mantém
+a própria quebra. O mod não recria uma caixa que você já quebrou.
+O aviso remoto não gera novos itens. O bônus de Wumpa continua.
+
+Se você ativar uma TNT, o parceiro verá a contagem de 3 a 1 e ouvirá
+os bipes. A TNT e a Nitro explodem com som, partículas e estilhaços.
+Se o parceiro estiver perto da caixa, a explosão pode matá-lo. O jogo
+avalia a distância e a proteção de cada personagem no próprio PC.
+Os 6 segundos para a caixa voltar contam a partir da explosão.
+
+Pule sobre a caixa vermelha com alavanca. Seu parceiro verá a alavanca
+baixar e as Nitros ligadas a ela explodirem do outro lado do vão.
+Na trilha com a fileira de seis Nitros, pise na TNT e afaste-se.
+A explosão percorre a fileira nos dois jogos, mesmo se você correr
+para longe. O detonador e as caixas voltam só para quem assistiu.
+
+Na praia, quando um jogador ativa a TNT ao lado da árvore, o tronco
+cai nos dois jogos e serve de ponte. A TNT pode reaparecer depois de
+6 segundos sem levantar o tronco. Para isso, os dois precisam estar
+no mesmo trecho do mapa quando a explosão ocorrer.
+
+A TNT e a Nitro também avisam objetos próximos que reagem a explosões.
+Entrar depois da explosão ou recarregar um checkpoint pode deixar o
+cenário diferente nos dois PCs. Cada jogo ainda guarda o próprio mapa.
+
+Testem perto das caixas de madeira na praia, no mesmo trecho e fora de
+pausas. Checkpoints, caixas de ferro e outros interruptores ficam de fora.
+Caixas especiais podem se comportar de forma diferente. Explosões de Nitro
+isoladas e distantes ficam locais. A troca de trecho ou a perda de conexão
+pode interromper a sincronização. Cada PC mantém seu próprio progresso.
+
+OUTROS OBJETOS E PERSONAGENS
+
+Cada PC simula sua própria partida e câmera. A posição, a orientação e a
+pose do parceiro são desenhadas quando ambos estão jogando no mesmo trecho
+interno do mapa ou em trechos vizinhos visíveis e carregados. Cada
+Crash pode girar sem esconder o outro. A expressão
+facial do parceiro fica neutra. O parceiro não tem colisão.
+
+Frutas Wumpa coletadas por um jogador dão bônus ao outro. As frutas do
+cenário continuam independentes, então os dois podem pegar a mesma fruta.
+Pausas, mudança de trecho ou queda da conexão podem interromper o bônus.
+Inimigos, chefes, vidas, mortes, checkpoints, cenas e progresso são
+locais. Esta versão ainda não permite dividir a campanha em um único mundo.
+
+SE ALGO NÃO FUNCIONAR
+
+• Radmin ausente — veja se os dois aparecem online na mesma rede do
+  Radmin VPN. Pressione F5 no launcher e confira a conexão selecionada.
+
+• Falha ao conectar — confira se a sala está aberta, se o IP é do
+  anfitrião e se ambos usam o launcher novo. O launcher usa TCP 52568
+  para conectar os jogadores. O jogo usa UDP 52568 no anfitrião e 52569
+  no parceiro. Se o Windows solicitar permissão para o launcher ou o
+  jogo, use somente a rede de confiança.
+• Sala aberta — a vaga está livre. É possível jogar enquanto isso.
+• Aguardando parceiro — confiram se os dois jogos estão abertos na
+  mesma rede. Se alguém saiu, fechem o jogo e abram uma nova sala.
+• Conectado, em outra área ou pausa — entrem no mesmo trecho, fora de cenas.
+• Área vizinha — o parceiro está do outro lado de uma passagem visível.
+• Parceiro em pausa — a última pose fica parada enquanto ele envia a pausa.
+• Sincronizando — a última pose dura até três segundos sem atualização.
+  Se a rede voltar, o personagem volta a acompanhar o parceiro.
+• Mesma área — aguardem o personagem aparecer nos dois jogos. Personagens
+  ou modelos indisponíveis no jogo local podem ficar invisíveis.
+• Erro de IP ou porta — fechem cópias extras e reabram o iniciador.
+
+LOGS PARA DIAGNÓSTICO
+
+Cada partida cooperativa cria um arquivo .log na pasta CoopOnline\Logs.
+Os nomes indicam a data, a hora em UTC e quem abriu a sala (Host) ou
+entrou (Parceiro). Para investigar um problema, usem o arquivo de cada
+PC da mesma partida. Se possível, anotem a hora em que o erro aconteceu.
+Não é preciso ficar olhando o indicador durante a partida.
+
+Os logs registram mudanças de estado, mapa, modelos, últimas posições e
+tempos de rede e desenho. São locais e não incluem IP, chave ou saves.
+As linhas "Movimento" registram quantas poses saíram, quantas chegaram
+ao jogo e quantas vezes ele desenhou o parceiro por segundo.
+As linhas "Audio" contam os eventos locais e os efeitos do parceiro
+que o jogo conseguiu iniciar ou ignorou nos últimos cinco segundos.
+As linhas "Caixa" registram a quebra local, o aviso do parceiro e a
+volta da caixa com o tempo medido em milissegundos.
+As linhas "Explosao" mostram os efeitos iniciados e os pontos de vida
+antes e depois de uma explosão recebida do parceiro.
+As linhas "Cenario" registram quantos objetos próximos receberam o aviso
+em cada etapa da explosão.
+Mantenham a pasta User e portable.txt. Não compartilhem a imagem do disco
+nem a pasta User.

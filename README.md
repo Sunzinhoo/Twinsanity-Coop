@@ -1,0 +1,36 @@
+# Twinsanity Coop
+
+Mod experimental para jogar Crash Twinsanity em dupla no Windows x64. Cada pessoa joga em seu PC, com câmera, controles e saves próprios. O launcher está em português.
+
+[**Baixar o pacote completo**](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/latest/download/CoopOnline.zip) · [Versões e atualizações](https://github.com/Sunzinhoo/Twinsanity-Coop/releases) · [Guia do jogador](native/coop/LEIA-ME.txt)
+
+## Primeira partida
+
+1. Extraia `CoopOnline.zip` em uma pasta com permissão de escrita. Cada jogador precisa de sua própria imagem do disco PAL europeu ou australiano (SLES-52568). O download não contém o jogo original.
+2. Conectem os PCs à mesma rede local ou a uma VPN privada, como Radmin VPN. Usem uma rede de confiança. A primeira conexão aceita ocupa a segunda vaga, sem senha.
+3. Abram `Jogar-Coop.exe` e escolham seus apelidos. Quem criar a sala pode jogar de imediato e copiar o IP para o parceiro. O outro jogador escolhe **Entrar na sala** e informa o IP recebido.
+4. Durante a partida, **T** abre o chat. **F2** abre o menu de teleporte para o anfitrião.
+
+A sincronização é experimental. O progresso da campanha é individual e algumas áreas internas exigem que os dois jogadores atravessem a passagem da fase. Salve antes de trocar de fase.
+
+## Atualizações
+
+Quem já usa as versões 03 a 17 deve instalar uma vez o arquivo [Atualizacao-Coop-18.zip](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/download/v18/Atualizacao-Coop-18.zip) com o jogo e o launcher fechados. Extraia os três arquivos dentro de `CoopOnline` e mantenha a pasta `User`.
+
+A partir da v18, o launcher consulta o GitHub Releases ao abrir. Aguarde o reinício automático se houver uma versão nova. Se começar a usar o launcher durante a consulta, a instalação fica para a próxima abertura. Use a engrenagem para mudar essa preferência ou **Verificar agora**. Sem internet, a versão instalada continua disponível.
+
+O launcher verifica a assinatura do manifesto e o SHA-256 do pacote antes da instalação. O instalador atualiza somente `CrashTwinsanity.exe`, `Jogar-Coop.exe` e `LEIA-ME.txt`. O código de atualização não envia saves, logs ou dados da partida ao GitHub.
+
+## Código e compilação
+
+Este repositório contém os novos arquivos do mod e as alterações no port em [coop.patch](coop.patch). Para preparar uma cópia nova, abra o PowerShell na raiz deste repositório e execute:
+
+```powershell
+./prepare.ps1 -Destination ../Twinsanity-Build
+```
+
+Na pasta criada, siga as [instruções do port para Windows](https://github.com/GioPixelGH/Crash-Twinsanity-Windows/blob/e9f1a8aca7938058f42fd521500de45fa57011fd/native/WINDOWS.md) e o [guia de compilação e testes do mod](native/coop/README.md). Para manter o canal de atualizações, consulte [RELEASES.md](RELEASES.md).
+
+## Créditos
+
+Projeto de fãs baseado no [port de GioPixelGH](https://github.com/GioPixelGH/Crash-Twinsanity-Windows), com trabalho de Smartkin, HAB3X e demais colaboradores. Os direitos sobre o jogo pertencem aos respectivos titulares. Consulte a [licença do port](LICENSE-UPSTREAM) e os [avisos de terceiros](THIRD_PARTY_NOTICES.md).
