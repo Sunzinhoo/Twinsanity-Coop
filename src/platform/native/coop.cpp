@@ -105,7 +105,7 @@ void OpenReport(bool guest)
                   guest ? L"Parceiro" : L"Host",GetCurrentProcessId());
     report = _wfopen(path, L"wbx");
     if (!report) Native::Log("coop: could not create session log");
-    Record("Coop 19 | %s | %s | %04d-%02d-%02d", guest ? "Parceiro" : "Host",
+    Record("Coop 20 | %s | %s | %04d-%02d-%02d", guest ? "Parceiro" : "Host",
            std::getenv("CTCOOP_RADMIN_IP") ? "Radmin" : "LAN/VPN", t.wYear,t.wMonth,t.wDay);
 }
 
@@ -1198,7 +1198,7 @@ void DrawPartner()
     for (auto& colour : blue.colours) colour.x *= 0.80f;
     // Facial weights belong to the local animator and may not fit this mesh.
     BlendShapeWeights neutral{};
-    if (!Skins::Draw(link.PeerSkin(),ogi,&placed,copy,&blue,2))
+    if (!Skins::Draw(link.PeerSkin(),ogi,&placed,copy,&blue,2,true))
         DrawOgi(ogi, &placed, &copy, &neutral, &blue, 2);
     ++stats.drawn;
     if (&display == &interpolated) ++stats.blended;

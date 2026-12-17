@@ -13,7 +13,9 @@ Mod experimental para jogar Crash Twinsanity em dupla no Windows x64. Cada pesso
 
 ## Skins e teleporte
 
-Cada jogador escolhe entre **Crash**, **Dr. Cortex**, **Nina** e **Original da fase**. O anfitrião usa **F2 → Escolher skin**. O convidado vai direto à lista. Os dois veem as escolhas na v19. A aparência dura até fechar o jogo ou escolher outra. As habilidades e a colisão continuam sendo as do personagem da fase. Algumas animações especiais usam o modelo original.
+Cada jogador escolhe entre **Crash**, **Dr. Cortex**, **Nina** e **Original da fase**. O anfitrião usa **F2 → Escolher skin**. O convidado vai direto à lista. Os dois veem as escolhas. A aparência dura até fechar o jogo ou escolher outra. As habilidades e a colisão continuam sendo as do personagem da fase. Algumas animações especiais usam o modelo original.
+
+Na v20, as skins acompanham o movimento do quadril e dos pés nas passadas, nos pulos e nas aterrissagens. A rotação do giro acompanha o ataque do jogo nas duas telas.
 
 Somente o anfitrião pode ir até o parceiro ou trocar de fase pelo F2. Os atalhos do teclado continuam disponíveis.
 
@@ -21,7 +23,7 @@ A sincronização é experimental. O progresso da campanha é individual e algum
 
 ## Atualizações
 
-Quem já usa as versões 03 a 17 deve instalar uma vez o arquivo [Atualizacao-Coop-19.zip](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/download/v19/Atualizacao-Coop-19.zip) com o jogo e o launcher fechados. Extraia os três arquivos dentro de `CoopOnline` e mantenha a pasta `User`.
+Quem já usa as versões 03 a 17 deve instalar uma vez o arquivo [Atualizacao-Coop-20.zip](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/download/v20/Atualizacao-Coop-20.zip) com o jogo e o launcher fechados. Extraia os três arquivos dentro de `CoopOnline` e mantenha a pasta `User`.
 
 A partir da v18, o launcher consulta o GitHub Releases ao abrir. Aguarde o reinício automático se houver uma versão nova. Se começar a usar o launcher durante a consulta, a instalação fica para a próxima abertura. Use a engrenagem para mudar essa preferência ou **Verificar agora**. Sem internet, a versão instalada continua disponível.
 

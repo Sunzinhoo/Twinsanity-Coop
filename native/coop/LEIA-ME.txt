@@ -1,4 +1,4 @@
-CRASH TWINSANITY  |  COOP ONLINE  |  PROTÓTIPO 19 • SKINS E MOUSE
+CRASH TWINSANITY  |  COOP ONLINE  |  PROTÓTIPO 20 • ANIMAÇÕES DAS SKINS
 Windows x64 • port 1.4.1 • dois jogadores • OpenGL
 
 ATUALIZAÇÃO DOS PROTÓTIPOS 03 A 17
@@ -34,12 +34,15 @@ esquerda e a direita pulam cinco posições.
 
 Quem abriu a sala clica em "Escolher skin". Para o convidado, F2 abre
 diretamente a lista. Cada um escolhe entre Crash, Dr. Cortex, Nina e
-"Original da fase". Os dois veem as escolhas na v19. A skin dura até
+"Original da fase". Os dois veem as escolhas. A skin dura até
 fechar o jogo ou escolher outra, inclusive ao mudar de fase.
 
 A skin muda só a aparência. Os golpes, a colisão e as habilidades
 continuam os do personagem da fase. Algumas animações especiais podem
 usar o modelo original. Os modelos vêm do disco PAL de cada jogador.
+Na v20, as skins acompanham o movimento do quadril e dos pés nas
+passadas, nos pulos e nas aterrissagens. O giro usa o ângulo do ataque
+do jogo, com uma transição para a próxima animação.
 
 TELEPORTE DO ANFITRIÃO
 

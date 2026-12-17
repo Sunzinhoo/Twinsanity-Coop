@@ -98,6 +98,8 @@ Os dois lados transmitem apenas a opção de aparência, de 0 a 3, em mensagens 
 
 Para testar, escolha skins diferentes na praia, confira os dois lados durante salto e giro, alterne para a aparência original e teste uma mudança de fase. O teste `link_test.cpp` cobre as escolhas independentes e a restauração da aparência original. `chat_input_test.cpp` cobre o acesso do convidado, cliques e confirmação.
 
+Na v20, a pose preserva o deslocamento da bacia em relação à raiz e compensa a altura do pé mais baixo conforme a proporção das pernas. Os braços e as pernas seguem a direção dos segmentos do modelo de origem. No giro, a rotação vem da matriz de uma articulação que já viaja na pose. Cada jogador tem um estado de transição independente, com tempo medido no relógio do personagem. Para conferir a saída do giro, alterne entre corrida e ataque e repita o teste no ar. Verifique também a volta ao controle após uma pausa.
+
 ## Teleporte do anfitrião
 
 O F2 usa o papel local de anfitrião definido ao abrir a sala. `AdminMenu.h` trata a navegação, `ChatInput.h` separa as teclas do chat e do jogo e `AdminOverlay.h` desenha o menu. A sessão continua enquanto o menu está aberto. O convidado não recebe comandos de teleporte.
