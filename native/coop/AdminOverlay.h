@@ -53,6 +53,7 @@ inline void DrawAdmin(NativeUi::OverlayFrame& frame, uint64_t now)
         row(0,!admin.row,admin.available ? "Ir at\xe9 "+admin.peerName : "Parceiro indispon\xedvel",!admin.available);
         row(1,admin.row==1,"Escolher fase");
         row(2,admin.row==2,"Escolher skin");
+        if (admin.host) row(3,admin.row==3,admin.flying ? "Noclip: ligado" : "Noclip: desligado");
     }
     else if (skins)
     {

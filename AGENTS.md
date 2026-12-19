@@ -1,0 +1,32 @@
+# Twinsanity Coop
+
+Converse em português brasileiro. Ao retomar, identifique se está na distribuição jogável (Jogar-Coop.exe e LEIA-ME.txt), no repositório do mod (prepare.ps1 e coop.patch) ou na árvore preparada do port (native/WINDOWS.md). Confira as alterações locais antes de atualizar arquivos. Não presuma que os dois PCs estão sincronizados.
+
+## Ponto de retomada da v21
+
+- A v21 parte da v20, commit ca08d60. Consulte a release mais recente no GitHub para saber o que o launcher instala. A versão no ramo principal pode estar adiantada.
+- O mod usa o port 1.4.1 x64 e disco PAL. Cada PC mantém sua partida e seus saves. Preserve habilidades e colisões locais ao mudar skins. O voo em primeira pessoa e o teleporte são exclusivos do anfitrião.
+- A dupla vê o Cortex que acompanha o parceiro. A entrada de chefes usa BossCircle e BossGate. BossRescue controla os 10 segundos. A primeira luta do Cortex e o Mecha-Bandicoot sincronizam dano e ataques. Os impactos continuam locais. Veja as limitações no guia.
+- SessionOverlay.h desenha a lista da sessão, usa Luckiest Guy na letra S, marca o jogador caído em vermelho e mostra o cronômetro só ao sobrevivente. O protocolo HUD1 mantém o campo died para compatibilidade. Preserve a assinatura do manifesto e o formato dos pacotes.
+- A validação local com duas instâncias PAL cobriu entrada, resgate, morte, retorno, HUD, Cortex e robô. O teste boss_test.py usa perfis isolados também com portable.txt. Falta validar a campanha entre PCs pela VPN e as demais arenas.
+- Para distribuição, use o launcher e o canal assinado. Evite criar pacotes manuais por alteração. Não coloque chaves, logs, dados de jogadores, imagens do disco ou arquivos da instalação no Git.
+
+## Onde investigar
+
+- Leia README.md, native/coop/README.md e native/coop/LEIA-ME.txt no repositório. Os caminhos abaixo são relativos à raiz do código.
+- Launcher C# e WPF em native/coop/Launcher.cs e Launcher.xaml. Pairing.cs e HostRoom.cs cuidam da entrada na sala por TCP 52568. A sala aceita o primeiro parceiro que concluir a negociação. Teste em rede de confiança.
+- Integração C++ em src/platform/native/coop.cpp, coop.h e coop_link.h. Para mudanças de rede, confira os dois lados do protocolo, incluindo o envio de poses por UDP. Use a mesma versão nos dois PCs.
+- Em native/coop, consulte Playback.h para reprodução remota, AdminMenu.h e AdminOverlay.h para F2, Crates.h e CrateSignals.h para caixas. Eventos de caixas compartilham espaço no pacote de poses. Verifique a disposição dos campos antes de alterá-los.
+
+## Desenvolvimento e validação
+
+1. Mantenha o código separado da instalação jogável. Na raiz do mod, com Git disponível, execute `./prepare.ps1 -Destination ../Twinsanity-Build` para um destino novo. O script fixa o port em e9f1a8aca7938058f42fd521500de45fa57011fd, aplica coop.patch e copia os arquivos do mod.
+2. Na árvore preparada, configure o ambiente conforme native/WINDOWS.md e native/coop/README.md. Verifique as dependências locais. Depois rode `cmake --build build/native/cmake -- -j5` e `./native/coop/build-launcher.ps1 -Check`.
+3. Rode os testes pertinentes da seção Testes do guia técnico, incluindo link_test.cpp para rede e chat_input_test.cpp para entrada de chat. Para validar skins, teste nos dois PCs a troca pelo F2, corrida, salto, aterrissagem, giro e persistência ao mudar de fase. Registre o que foi realmente testado.
+4. Para reproduzir falhas, compare os logs Host e Parceiro da mesma sessão em Logs, alinhando horário UTC, área e ação. Movimento ajuda a separar envio, recepção e desenho. Caixa, Explosao e Cenario ajudam a rastrear eventos.
+5. Se editar a árvore preparada, traga as mudanças de volta ao repositório do mod. Atualize coop.patch para arquivos rastreados do port base e copie separadamente os arquivos próprios do mod. Confira a aplicação em um destino novo.
+6. Para publicar, siga RELEASES.md e confira Current em native/coop/Update.cs. Preserve a verificação de assinatura e SHA-256. A atualização substitui apenas os dois executáveis e LEIA-ME.txt. Preserve User, portable.txt, Logs e o disco. Não versione a imagem do jogo, saves, dados locais ou chaves privadas.
+
+## Continuidade entre computadores
+
+Ao concluir uma etapa relevante, atualize o ponto de retomada com a versão, decisões, testes executados e pendências confirmadas. Para compartilhar este guia pelo Git, mantenha AGENTS.md na raiz do repositório do mod. O prepare.ps1 da v20 não o copia para a árvore preparada. Consulte o guia original ao trabalhar nela.

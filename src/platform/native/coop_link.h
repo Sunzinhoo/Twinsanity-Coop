@@ -16,6 +16,14 @@
 #include <cstdlib>
 #include <cstring>
 #include "../../../native/coop/Chat.h"
+#include "../../../native/coop/SessionHud.h"
+#include "../../../native/coop/BossGate.h"
+#include "../../../native/coop/CortexLife.h"
+#include "../../../native/coop/CortexBattle.h"
+#include "../../../native/coop/BossCircle.h"
+#include "../../../native/coop/BossDeaths.h"
+#include "../../../native/coop/BossRescue.h"
+#include "../../../native/coop/BossFinish.h"
 
 namespace Coop
 {
@@ -182,6 +190,10 @@ class Link
     bool started = false;
     unsigned char key[32]{};
     U session = 0, sequence = 0;
+    // Separate authenticated stream. Older peers ignore this magic and keep
+    // receiving the normal player packets (including sounds and crate events).
+    static constexpr U CompanionMagic=0x31584354;
+    U endRepeats=0;
     static constexpr U SkinMessage=0x314e4b53;
     U skinSession=0, skinSequence=0, peerSkin=0, lastSkin=~0u, lastPeer=0;
     uint64_t nextSkin=0;
@@ -195,7 +207,16 @@ class Link
         return ok;
     }
 public:
-    Receiver rx;
+    SessionInfo hud;
+    BossFinish finish;
+    BossDeaths deaths;
+    BossRescue rescue;
+    CortexLife life;
+    MechaLife mecha;
+    CortexBattle battle;
+    BossGate boss, intro;
+    BossCircle circle;
+    Receiver rx, companion;
     Link() = default;
     Link(const Link&) = delete;
     Link& operator=(const Link&) = delete;
@@ -229,14 +250,15 @@ public:
                !bind(fd, reinterpret_cast<sockaddr*>(&here), sizeof here) &&
                !connect(fd, reinterpret_cast<sockaddr*>(&there), sizeof there);
     }
-    bool Send(const Pose& pose)
+private:
+    bool SendParts(const Pose& pose,U magic)
     {
         if (pose.h.count >= Capacity) return false;
         Packet p{};
         p.h = pose.h;
-        p.h.magic = Magic;
+        p.h.magic = magic;
         p.h.session = session;
-        p.h.sequence = ++sequence;
+        p.h.sequence = sequence;
         for (U start=0; start<std::max(1u,pose.h.count); start+=Batch)
         {
             p.h.part = start/Batch;
@@ -251,6 +273,24 @@ public:
         }
         return true;
     }
+public:
+    bool Send(const Pose& pose,const Pose* extra=nullptr)
+    {
+        ++sequence;
+        if (!SendParts(pose,Magic)) return false;
+        if (extra && pose.h.count && extra->h.area==pose.h.area && extra->h.count)
+        {
+            endRepeats=3;
+            return SendParts(*extra,CompanionMagic);
+        }
+        if (endRepeats)
+        {
+            --endRepeats;
+            static const Pose ended{};
+            return SendParts(ended,CompanionMagic);
+        }
+        return true;
+    }
     void SendChat(U kind, U id, std::string_view text)
     {
         if (!rx.current.h.session || !id || text.size() > Chat::Limit) return;
@@ -258,6 +298,60 @@ public:
         p.h = {kind,session,rx.current.h.session,id,U(text.size())};
         if (!text.empty()) std::memcpy(p.text,text.data(),text.size());
         if (Sign(p,p.mac)) send(fd,reinterpret_cast<const char*>(&p),sizeof p,0);
+    }
+    void SendFinish(uint64_t now)
+    {
+        if (rx.current.h.session!=finish.peer || !finish.Due(now)) return;
+        auto state=finish.Outgoing();
+        SendChat(BossFinish::Kind,finish.serial,{reinterpret_cast<const char*>(&state),sizeof state});
+    }
+    void SendRescue(uint64_t now)
+    {
+        if (rx.current.h.session!=rescue.peer || !rescue.Due(now)) return;
+        SendChat(BossRescue::Kind,rescue.serial,{reinterpret_cast<const char*>(&rescue.local),sizeof rescue.local});
+    }
+    void SendDeaths(uint64_t now)
+    {
+        if (rx.current.h.session!=deaths.peer || !deaths.Due(now)) return;
+        auto state=deaths.Outgoing();
+        SendChat(BossDeaths::Kind,deaths.serial,{reinterpret_cast<const char*>(&state),sizeof state});
+    }
+    void SendBattle(uint64_t now)
+    {
+        if (rx.current.h.session!=battle.peer || !battle.Due(now)) return;
+        CortexBattle::Datagram p{};
+        p.h={battle.Protocol(),session,battle.peer,battle.serial};
+        p.state=battle.local;
+        if (Sign(p,p.mac)) send(fd,reinterpret_cast<const char*>(&p),sizeof p,0);
+    }
+    void SendLife(uint64_t now)
+    {
+        if (rx.current.h.session==mecha.peer && mecha.Due(now))
+        {
+            auto state=mecha.local;
+            SendChat(MechaLife::Kind,mecha.serial,{reinterpret_cast<const char*>(&state),sizeof state});
+        }
+        if (rx.current.h.session!=life.peer || !life.Due(now)) return;
+        auto state=life.Outgoing();
+        SendChat(CortexLife::Kind,life.serial,{reinterpret_cast<const char*>(&state),sizeof state});
+    }
+    void SendBoss(uint64_t now)
+    {
+        if (!rx.current.h.session) return;
+        auto send=[&](BossGate& gate,U kind) {
+            if (!gate.Due(now)) return;
+            auto state=gate.Outgoing();
+            SendChat(kind,gate.serial,{reinterpret_cast<const char*>(&state),sizeof state});
+        };
+        if (circle.Due(now))
+            SendChat(BossCircle::Kind,circle.serial,{reinterpret_cast<const char*>(&circle.local),sizeof circle.local});
+        send(intro,BossGate::IntroKind);
+        send(boss,BossGate::Kind);
+    }
+    void SendHud(const SessionInfo::State& value,uint64_t now)
+    {
+        if (hud.Due(rx.current.h.session,value,now))
+            SendChat(SessionInfo::Kind,hud.serial,{reinterpret_cast<const char*>(&value),sizeof value});
     }
     void SendSkin(U value,uint64_t now)
     {
@@ -278,8 +372,27 @@ public:
         {
             Packet p;
             int got = recv(fd,reinterpret_cast<char*>(&p),sizeof p,0);
-            if (got == SOCKET_ERROR) break;
+            if (got == SOCKET_ERROR)
+            {
+                // A UDP send before the peer opens its port can leave a
+                // reset in the receive queue. Drain it within the same
+                // bounded poll so it cannot hide the first real poses.
+                if (WSAGetLastError()==WSAECONNRESET) continue;
+                break;
+            }
             unsigned char expected[32];
+            if (got==sizeof(CortexBattle::Datagram))
+            {
+                CortexBattle::Datagram frame;
+                std::memcpy(&frame,&p,sizeof frame);
+                const auto& h=frame.h;
+                if (h.kind!=battle.Protocol() || h.sender!=rx.current.h.session || h.recipient!=session ||
+                    !Sign(frame,expected)) continue;
+                unsigned diff=0;
+                for (unsigned j=0;j<sizeof expected;++j) diff|=expected[j]^frame.mac[j];
+                if (!diff) battle.Receive(h.sender,h.seq,frame.state,now);
+                continue;
+            }
             if (messages && got == sizeof(ChatPacket))
             {
                 ChatPacket msg;
@@ -290,6 +403,56 @@ public:
                 unsigned diff = 0;
                 for (unsigned j=0; j<sizeof expected; ++j) diff |= expected[j]^msg.mac[j];
                 if (diff) continue;
+                if (h.kind==SessionInfo::Kind && h.length==sizeof(SessionInfo::State))
+                {
+                    SessionInfo::State state;
+                    std::memcpy(&state,msg.text,sizeof state);
+                    hud.Receive(h.sender,h.id,state,now);
+                    continue;
+                }
+                if (h.kind==MechaLife::Kind && h.length==sizeof(MechaLife::State))
+                {
+                    MechaLife::State state;
+                    std::memcpy(&state,msg.text,sizeof state);
+                    mecha.Receive(h.sender,h.id,state);
+                    continue;
+                }
+                if (h.kind==CortexLife::Kind && h.length==sizeof(CortexLife::State))
+                {
+                    CortexLife::State state;
+                    std::memcpy(&state,msg.text,sizeof state);
+                    life.Receive(h.sender,h.id,state);
+                }
+                if (h.kind==BossRescue::Kind && h.length==sizeof(BossRescue::State))
+                {
+                    BossRescue::State state;
+                    std::memcpy(&state,msg.text,sizeof state);
+                    rescue.Receive(h.sender,h.id,state,now);
+                }
+                if (h.kind==BossCircle::Kind && h.length==sizeof(BossCircle::State))
+                {
+                    BossCircle::State state;
+                    std::memcpy(&state,msg.text,sizeof state);
+                    circle.Receive(h.sender,h.id,state,now);
+                }
+                if (h.kind==BossFinish::Kind && h.length==sizeof(BossFinish::State))
+                {
+                    BossFinish::State state;
+                    std::memcpy(&state,msg.text,sizeof state);
+                    finish.Receive(h.sender,h.id,state,now);
+                }
+                if (h.kind==BossDeaths::Kind && h.length==sizeof(BossDeaths::State))
+                {
+                    BossDeaths::State state;
+                    std::memcpy(&state,msg.text,sizeof state);
+                    deaths.Receive(h.sender,h.id,state);
+                }
+                if ((h.kind==BossGate::Kind || h.kind==BossGate::IntroKind) && h.length==sizeof(BossGate::State))
+                {
+                    BossGate::State state;
+                    std::memcpy(&state,msg.text,sizeof state);
+                    (h.kind==BossGate::IntroKind ? intro : boss).Receive(h.sender,h.id,state,now);
+                }
                 if (h.kind==SkinMessage && h.length==1 && static_cast<unsigned char>(msg.text[0])<=3 &&
                     (skinSession!=h.sender || int32_t(h.id-skinSequence)>0))
                 {
@@ -305,7 +468,21 @@ public:
             if (got != sizeof p || !Sign(p,expected)) continue;
             unsigned diff = 0;
             for (unsigned j=0; j<sizeof expected; ++j) diff |= expected[j]^p.mac[j];
-            if (!diff && rx.Accept(p,now)) updated = true;
+            if (diff) continue;
+            if (p.h.magic==CompanionMagic)
+            {
+                if (!rx.current.h.session || p.h.session!=rx.current.h.session ||
+                    (p.h.count && (p.h.model!=84 || p.h.count!=50 || !p.h.area))) continue;
+                // Never let a companion update the player's state, clock or events.
+                p.h.magic=Magic;
+                companion.Accept(p,now);
+            }
+            else if (rx.Accept(p,now))
+            {
+                if (companion.current.h.session && companion.current.h.session!=p.h.session)
+                    companion={};
+                updated=true;
+            }
         }
         return updated;
     }

@@ -2,6 +2,7 @@
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cstdint>
+#include <cmath>
 #include <string>
 
 namespace NativeUi
@@ -22,8 +23,22 @@ struct AdminMenu
 {
     static constexpr int Count = sizeof(LevelNames)/sizeof(*LevelNames);
     enum class Page { Closed, Home, Levels, Confirm, Skins };
-    enum class Action { None, Player, Level, Skin };
+    enum class Action { None, Player, Level, Skin, Flight };
     bool host = false;
+    bool flying = false;
+    float right = 0, forward = 0, rise = 0;
+    float yaw=0, pitch=0, turn=0, tilt=0;
+    void Aim(float horizontal,float vertical)
+    {
+        if (!host || !flying || !allowed || Open()) return;
+        yaw = std::remainder(yaw+horizontal,6.28318531f);
+        pitch = std::clamp(pitch+vertical,-1.53589f,1.53589f);
+    }
+    void SetFlight(bool on)
+    {
+        flying = host && on;
+        right = forward = rise = turn = tilt = yaw = pitch = 0;
+    }
     int skin=0, skinRow=0, first=0;
     bool allowed = false, available = false;
     int row = 0, level = 0, peerLevel = -1;
@@ -36,7 +51,7 @@ struct AdminMenu
     static constexpr int Visible=5;
     int hover=-1;
     unsigned held=0;
-    int Rows() const { return page==Page::Levels ? Visible : page==Page::Skins ? 4 : page==Page::Home ? 3 : 1; }
+    int Rows() const { return page==Page::Levels ? Visible : page==Page::Skins ? 4 : page==Page::Home ? 4 : 1; }
     float Footer() const { return page==Page::Confirm ? 139.f : RowsY+Pitch*Rows()+3; }
     void Back()
     {
@@ -50,7 +65,8 @@ struct AdminMenu
         hover=-1;
         if (page==Page::Skins) { action=Action::Skin; return; }
         if (!host) return;
-        if (page==Page::Home && row==2) { skinRow=skin; page=Page::Skins; }
+        if (page==Page::Home && row==3) action=Action::Flight;
+        else if (page==Page::Home && row==2) { skinRow=skin; page=Page::Skins; }
         else if (page==Page::Home && row==1) page=Page::Levels;
         else if (page==Page::Levels || (page==Page::Home && available && peerLevel>=0)) page=Page::Confirm;
         else if (row==1 || available) action=row ? Action::Level : Action::Player;
@@ -95,7 +111,7 @@ struct AdminMenu
             level=std::clamp(level,first,first+Visible-1);
         }
         else if (page==Page::Skins) skinRow=(skinRow+4+delta)%4;
-        else if (page==Page::Home) row=(row+3+delta)%3;
+        else if (page==Page::Home) row=(row+Rows()+delta)%Rows();
     }
 
     bool Open() const { return page != Page::Closed; }

@@ -19,3 +19,11 @@ gh release edit v18 --repo Sunzinhoo/Twinsanity-Coop --draft=false --latest
 ```
 
 O launcher consulta `releases/latest/download/coop.txt`. O manifesto contém o identificador do formato, a versão, o tamanho em bytes e o SHA-256 hexadecimal em maiúsculas separados por barras verticais. A assinatura RSA PKCS#1 v1.5 com SHA-256 cobre esses quatro campos em ASCII. O quinto campo contém a assinatura em Base64. O endereço do ZIP usa a tag da versão assinada. Uma versão igual ou menor não dispara a instalação.
+
+## Assinar os pacotes já testados da v21
+
+Se os dois ZIPs da v21 já estiverem no rascunho oficial, use o mesmo perfil Windows que assinou a v20. Confira os hashes com o responsável pela compilação e revise o código em uma cópia limpa deste commit. Com o GitHub CLI autenticado e o PowerShell aberto na raiz do mod, execute o comando abaixo. O script baixa os dois ZIPs, confere os hashes, assina com a chave CNG local, executa o teste de instalação, envia os dois arquivos de verificação e publica a versão. Sem o parâmetro de publicação, o processo termina após os testes locais.
+
+```powershell
+./native/coop/publish-draft.ps1 -UpdateHash 5A1378476C1AAF4AB84673FEDD83398BE1AD9393CF01A4CACB311CA864651C8D -FullHash 57CDAF735732D343B408B510BBBE49740FD6147A5023ECB0069F83255071A469 -Publish
+```

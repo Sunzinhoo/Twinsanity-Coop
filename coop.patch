@@ -23,19 +23,234 @@ index 0e82718..582ebd6 100644
                  if (folder / name).exists():
                      libraries.append(str(folder / name))
          libraries += host.host_libs()
-diff --git a/src/game/commandsgame.cpp b/src/game/commandsgame.cpp
-index b550793..a2023ce 100644
---- a/src/game/commandsgame.cpp
-+++ b/src/game/commandsgame.cpp
+diff --git a/src/game/behaviours.cpp b/src/game/behaviours.cpp
+index c0094a3..3b0469c 100644
+--- a/src/game/behaviours.cpp
++++ b/src/game/behaviours.cpp
+@@ -12,6 +12,9 @@
+ 
+ #ifdef TWIN_NATIVE
+ #include "fixes.h"
++#ifdef _WIN32
++namespace Coop { bool HoldBossDirector(const BehaviourRunner*, const BehaviourLevel*); }
++#endif
+ #endif
+ 
+ namespace
+@@ -410,6 +413,15 @@ void ExecuteLevel(BehaviourLevel* level, BehaviourRunner* runner, TimeClock* clo
+         return;
+     }
+ 
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    // Hold only the first action of an intro or Mecha attack, never the player.
++    if (index && !level->entered && level->graph && level->state == level->graph->start &&
++        Coop::HoldBossDirector(runner, level))
++    {
++        level->time = clock->time;
++        return;
++    }
++#endif
+     GraphState* state = ExecuteState(level->state, runner, level, clock, ended);
+     bool finishes;
+     if (state == nullptr)
+diff --git a/src/game/characterframe.cpp b/src/game/characterframe.cpp
+index bf2350f..187d445 100644
+--- a/src/game/characterframe.cpp
++++ b/src/game/characterframe.cpp
+@@ -1,3 +1,6 @@
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++#include "../../native/coop/CortexLife.h"
++#endif
+ #include "game/agents.h"
+ 
+ #include "game/animation.h"
+@@ -27,6 +30,9 @@
+ #include <cstdint>
+ 
+ #ifdef TWIN_NATIVE
++#ifdef _WIN32
++#include "coop.h"
++#endif
+ #include "gameoptions.h"
+ #include "native.h"
+ 
+@@ -1155,6 +1161,26 @@ void CharacterAgent::Frame(TimeClock* clock)
+ 
+     auto* node = static_cast<ObjectNode*>(GetGameNode(&instance->nodes, NodeObject));
+     bool scripted = node->flags.moves;
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    // Leave scripted sequences, vehicles and other agents under game control.
++    if (!frozen && !scripted && vehicle == nullptr &&
++        ((this==g_PlayerCharacter && Coop::SpectatingCortex()) || Coop::Fly(instance, seconds)))
++    {
++        LetGoOfStanding();
++        state.standing = StandingNothing;
++        character->flags.onGround = 0;
++        velocity = {0.f, 0.f, 0.f, 1.f};
++        verticalBoost = 0.f;
++        lastPosition = fallStart = instance->place->position;
++        buttons.moveX = buttons.turn = buttons.moveZ = 0.f;
++        character->ClearSpeedRequests();
++        character->ClearTurnRequest();
++        character->push = {0.f, 0.f, 0.f, 1.f};
++        if (proceduralJoints != nullptr) proceduralJoints->Frame(clock);
++        LookFrame(clock);
++        return;
++    }
++#endif
+     if (frozen || !instance->flags.collisionActive || scripted)
+     {
+         if (proceduralJoints != nullptr)
+diff --git a/src/game/characterstate.cpp b/src/game/characterstate.cpp
+index 762a132..db34c66 100644
+--- a/src/game/characterstate.cpp
++++ b/src/game/characterstate.cpp
+@@ -1,4 +1,7 @@
+ #include "game/agents.h"
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++#include "../../native/coop/BossRescue.h"
++#endif
+ 
+ #include "game/animation.h"
+ #include "game/characters.h"
+@@ -1040,6 +1043,13 @@ void CharacterAgent::Contact(const ContactMessage* message, InstanceContext* sen
+         return;
+     }
+ 
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    // A rescue suspends the lethal hit before the script can spend a life.
++    if (hit == g_PlayerCharacter && Coop::InterceptBossHit(hit->instance, damage >= points))
++    {
++        return;
++    }
++#endif
+     KeepContact(hit, message);
+     u32 left = damage < points ? points - damage : 0;
+     hitPart->flags.hitPoints = left;
+diff --git a/src/game/commandsagents.cpp b/src/game/commandsagents.cpp
+index 59fad1a..c93e624 100644
+--- a/src/game/commandsagents.cpp
++++ b/src/game/commandsagents.cpp
 @@ -1,4 +1,7 @@
  #include "game/commands.h"
 +#if defined(TWIN_NATIVE) && defined(_WIN32)
-+#include "coop.h"
++#include "../../native/coop/CortexBattle.h"
 +#endif
  
  #include "game/agentparts.h"
  #include "game/agents.h"
-@@ -469,6 +472,9 @@ void PickUpWumpaCommand::ExecuteOn(GameNode* node)
+@@ -610,6 +613,9 @@ void SetFocusPositionToPlayerCommand::Execute(TimeClock*, BehaviourRunner* runne
+     ObjectPlace* place = player->place;
+     place->SyncPosition();
+     node->storedPosition = place->position;
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    Coop::CortexAim(node->owner,player,node->storedPosition.x,node->storedPosition.z);
++#endif
+     node->flags.storedPosition = 1;
+ }
+ 
+diff --git a/src/game/commandsfocus.cpp b/src/game/commandsfocus.cpp
+index 1e1c1cc..853f913 100644
+--- a/src/game/commandsfocus.cpp
++++ b/src/game/commandsfocus.cpp
+@@ -1,3 +1,6 @@
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++#include "../../native/coop/CortexBattle.h"
++#endif
+ #include "game/commands.h"
+ 
+ #include "game/animation.h"
+@@ -877,6 +880,9 @@ void SetFocusPositionBesidePlayerCommand::Execute(TimeClock*, BehaviourRunner* r
+     Vector4 own = PositionOf(node->owner);
+     // A missing player's place is read at address 8
+     Vector4 from = PositionOf(player);
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    Coop::CortexAim(node->owner,player,from.x,from.z);
++#endif
+     Vector4 away = own;
+     away.x = own.x - from.x;
+     away.y = 0.0f;
+diff --git a/src/game/commandsgame.cpp b/src/game/commandsgame.cpp
+index b550793..b5c4df7 100644
+--- a/src/game/commandsgame.cpp
++++ b/src/game/commandsgame.cpp
+@@ -1,4 +1,10 @@
+ #include "game/commands.h"
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++#include "coop.h"
++#include "../../native/coop/CortexLife.h"
++#include "../../native/coop/BossFinish.h"
++#include "../../native/coop/BossRescue.h"
++#endif
+ 
+ #include "game/agentparts.h"
+ #include "game/agents.h"
+@@ -112,7 +118,13 @@ void CutsceneStartCommand::Execute(TimeClock*, BehaviourRunner* runner, Behaviou
+         ForgetCutsceneAgents();
+     }
+ 
+-    G_GameController->StartCutscene(static_cast<s32>(seconds * 0.5f * g_ClockUnitsPerSecond));
++    s32 duration = static_cast<s32>(seconds * 0.5f * g_ClockUnitsPerSecond);
++#ifdef _WIN32
++    if (!Coop::DeferBossIntro(runner, duration))
++#endif
++    {
++        G_GameController->StartCutscene(duration);
++    }
+     if (state == GameController::StatePlaying || state == GameController::StateWatching)
+     {
+         NoteCutsceneDirector(runner->agentNode->owner);
+@@ -191,9 +203,19 @@ void AddAmmoCommand::ExecuteOn(GameNode*)
+     }
+ }
+ 
+-void DamageBossCommand::Execute(TimeClock*, BehaviourRunner*, BehaviourLevel*)
++void DamageBossCommand::Execute(TimeClock*, BehaviourRunner* runner, BehaviourLevel* level)
+ {
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    auto& progress=G_GameController->progress;
++    const bool live=progress.play.mode==PlayHealth && progress.counts.health!=0;
++    if (live) Coop::BossHit(runner,healthChange);
++    progress.AddHealth(healthChange);
++    if (live && !progress.counts.health) Coop::BossDefeated(level);
++#else
++    (void)level;
++    (void)runner;
+     G_GameController->progress.AddHealth(healthChange);
++#endif
+ }
+ 
+ void ExitBossModeCommand::Execute(TimeClock*, BehaviourRunner*, BehaviourLevel*)
+@@ -303,6 +325,18 @@ void AddLivesCommand::Execute(TimeClock*, BehaviourRunner* runner, BehaviourLeve
+ #ifdef TWIN_NATIVE
+     // Infinite lives (the game option, THE LIST 6): the played character's death costs none; the lives panel shows as on any
+     // death, its count as it was
++#ifdef _WIN32
++    if (lives < 0 && owner == played && Coop::PreserveLastLife())
++    {
++        u32 count = controller->progress.counts.lives;
++        if (!NativeGame::InfiniteLives() && count <= static_cast<u32>(-lives))
++        {
++            Native::Log("coop: boss protected last life (%u)", count);
++            controller->oleg.AddLives(1 - static_cast<s32>(count), 0);
++            return;
++        }
++    }
++#endif
+     if (lives < 0 && owner == played && NativeGame::InfiniteLives())
+     {
+         Native::Log("infinite lives: a death that cost no life (still %u)", controller->progress.counts.lives);
+@@ -370,6 +404,9 @@ void EnableBossModeCommand::Execute(TimeClock*, BehaviourRunner* runner, Behavio
+     s32 most = health.IntWith(node->PacketProperties());
+     u16 icon = SlotModel(object, iconSlot);
+     G_GameController->EnableBossMode(barLength, static_cast<u32>(most), &icon);
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    Coop::BossBar(runner,icon,most);
++#endif
+ }
+ 
+ // Whack-a-worm's time (seconds) and count, its icon the model of the object's slot
+@@ -469,6 +506,9 @@ void PickUpWumpaCommand::ExecuteOn(GameNode* node)
      }
  
      oleg->wumpaToAdd = static_cast<u8>(oleg->wumpaToAdd + wumpaFruit);
@@ -45,6 +260,37 @@ index b550793..a2023ce 100644
  }
  
  namespace
+diff --git a/src/game/commandsmotion.cpp b/src/game/commandsmotion.cpp
+index eec5481..73b07ab 100644
+--- a/src/game/commandsmotion.cpp
++++ b/src/game/commandsmotion.cpp
+@@ -1,3 +1,6 @@
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++#include "../../native/coop/CortexBattle.h"
++#endif
+ #include "game/commands.h"
+ 
+ #include "game/animation.h"
+@@ -971,6 +974,9 @@ void SpawnResidentAgentCommand::Execute(TimeClock*, BehaviourRunner* runner, Beh
+         objectId = object.id & ResourceIndexMask;
+     }
+ 
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    if (objectId==622 && Coop::HoldCortexLaser(instance,this)) return;
++#endif
+     u32 space = flags.space;
+     s32 angles[3];
+     if (!flags.turnedBySpace || space == ControlPacket::CurrentSpace)
+@@ -1193,6 +1199,9 @@ void SpawnResidentAgentCommand::Execute(TimeClock*, BehaviourRunner* runner, Beh
+         }
+ 
+         spawnedNode->rank = rank;
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++        Coop::CortexSpawn(instance,spawned,objectId);
++#endif
+     }
+ 
+     factory->ClearGivesFlagSlots();
 diff --git a/src/game/commandsnode.cpp b/src/game/commandsnode.cpp
 index a0930a1..3d3062d 100644
 --- a/src/game/commandsnode.cpp
@@ -94,6 +340,90 @@ index a0930a1..3d3062d 100644
              if (flags.unplaced != 0)
              {
                  if (kept == 0)
+diff --git a/src/game/conditionchecks.cpp b/src/game/conditionchecks.cpp
+index f8405b3..8a21fbb 100644
+--- a/src/game/conditionchecks.cpp
++++ b/src/game/conditionchecks.cpp
+@@ -1,3 +1,6 @@
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++#include "../../native/coop/CortexBattle.h"
++#endif
+ #include "game/sound.h"
+ #include "game/conditions.h"
+ 
+@@ -2974,6 +2977,9 @@ f32 MeFacingFocusCondition::Check(GameNode* node, BehaviourLevel*, const u32*)
+         return 0.0f;
+     }
+ 
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    Coop::MechaFocus(node->owner,instance,focus.x,focus.z);
++#endif
+     Vector4 position = PlacePosition(node->owner);
+     Vector4 forward = PlaceAxis(node->owner, ZAxis);
+     return AxisAlongWay(forward, position, focus, FocusEyeHeight);
+diff --git a/src/game/gamecontroller.cpp b/src/game/gamecontroller.cpp
+index 8068ac7..c1f2690 100644
+--- a/src/game/gamecontroller.cpp
++++ b/src/game/gamecontroller.cpp
+@@ -47,6 +47,9 @@
+ #include "gameoptions.h"
+ #include "native.h"
+ #include "ui/nativeui.h"
++#ifdef _WIN32
++#include "coop.h"
++#endif
+ #endif
+ 
+ namespace
+@@ -243,6 +246,9 @@ u32 GameController::Update(u32 keepFreed)
+     states.startPressed = GetButtonState(pad, PadStart, true);
+     frame++;
+     UpdateSaving(&g_GlobalClock);
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    Coop::ResumeBossIntro();
++#endif
+     if (NextState() != NoState)
+     {
+         stateFrame = frame;
+@@ -421,7 +427,13 @@ u32 GameController::Update(u32 keepFreed)
+     oleg.Update(&g_GlobalClock, pad, character);
+ #ifdef TWIN_NATIVE
+     // The cutscene skip's end once play starts again, or given back when it stalls (THE LIST 28, cutsceneskip.h)
+-    StepCutsceneSkip(State(), NextState());
++#ifdef _WIN32
++    // Keep the director list until the deferred presentation actually starts.
++    if (!Coop::BossIntroPending())
++#endif
++    {
++        StepCutsceneSkip(State(), NextState());
++    }
+     if (CutsceneSkipStalled() != 0)
+     {
+         EndCutsceneSkip();
+@@ -2228,6 +2240,23 @@ u32 GameController::Playing(TimeClock* clock)
+         CallVirtual<void>(title, title->vtable, ReferencedObject::SleepSlot);
+     }
+ 
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    // Stop the same simulation clocks as pause, leaving UI, chat and UDP
++    // running. A normal pause or load takes ownership of the clocks.
++    static bool heldForPartner = false;
++    if (Coop::BossWaiting())
++    {
++        StopChunks();
++        heldForPartner = true;
++        return frame != stateFrame && PauseReason(clock, 0) != 0 ? StatePaused : NoState;
++    }
++    if (heldForPartner)
++    {
++        heldForPartner = false;
++        StartChunks();
++        return NoState;
++    }
++#endif
+     if (frame == stateFrame)
+     {
+         StartChunks();
 diff --git a/src/game/graphicstables.cpp b/src/game/graphicstables.cpp
 index b6173b1..2e8449e 100644
 --- a/src/game/graphicstables.cpp
@@ -113,6 +443,28 @@ index b6173b1..2e8449e 100644
      g_SkyTable.ReleaseAll();
      g_LodTable.ReleaseAll();
      g_MeshTable.ReleaseAll();
+diff --git a/src/game/motion.cpp b/src/game/motion.cpp
+index 76e99bb..a5004e8 100644
+--- a/src/game/motion.cpp
++++ b/src/game/motion.cpp
+@@ -1,3 +1,6 @@
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++#include "../../native/coop/CortexBattle.h"
++#endif
+ #include "game/objectnode.h"
+ 
+ #include "game/agentlab.h"
+@@ -1536,6 +1539,10 @@ void SetTranslationTarget(Translator* translator, BehaviourRunner* runner, Layou
+     }
+     }
+ 
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    Coop::CortexAim(node->owner,instance,target->x,target->z);
++    Coop::CortexSpread(node->owner,target->x,target->y,target->z);
++#endif
+     target->w = 1.0f;
+     Vector4 direction;
+     direction.x = target->x - translator->start.x;
 diff --git a/src/game/ogi.cpp b/src/game/ogi.cpp
 index e48e7b5..6fa1866 100644
 --- a/src/game/ogi.cpp
@@ -162,6 +514,27 @@ index e48e7b5..6fa1866 100644
 +    Coop::DrawPartner();
 +#endif
  }
+diff --git a/src/game/oleg.cpp b/src/game/oleg.cpp
+index 53f62bc..ab62b27 100644
+--- a/src/game/oleg.cpp
++++ b/src/game/oleg.cpp
+@@ -1,3 +1,6 @@
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++#include "../../native/coop/CortexLife.h"
++#endif
+ #include "game/oleg.h"
+ 
+ #include "game/animation.h"
+@@ -2103,6 +2106,9 @@ void PictureReader::Missing(u8*, u32, ReaderStack*)
+ void HudBarWidget::Draw(Renderer* renderer)
+ {
+     u32 health = progress->counts.health;
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    if (progress->play.mode==PlayHealth) health=Coop::CortexBar(health);
++#endif
+     u32 most = progress->counts.mostHealth;
+     if (flags.invisible == 0 && State() >= StateAppearing && health != 0)
+     {
 diff --git a/src/game/particletrails.cpp b/src/game/particletrails.cpp
 index 92e38a0..92dee88 100644
 --- a/src/game/particletrails.cpp
@@ -215,6 +588,32 @@ index 92e38a0..92dee88 100644
      if (trail->bits.shakesCamera && emits)
      {
          if (!framed)
+diff --git a/src/game/renderer.cpp b/src/game/renderer.cpp
+index 42089c4..990a0ab 100644
+--- a/src/game/renderer.cpp
++++ b/src/game/renderer.cpp
+@@ -19,6 +19,9 @@
+ 
+ #ifdef TWIN_NATIVE
+ #include "fixes.h"
++#ifdef _WIN32
++namespace Coop { bool FlightCamera(RenderView*, ChunkData*, ObjectPlace*); }
++#endif
+ #endif
+ 
+ namespace
+@@ -549,6 +552,11 @@ extern "C" void DrawRendererScene(Renderer* renderer)
+         if (chunk != nullptr)
+         {
+             ObjectPlace* place = camera->place;
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++            // Use the eye for both culling and projection without moving the original rig.
++            ObjectPlace eye{};
++            if (Coop::FlightCamera(view, chunk, &eye)) place = &eye;
++#endif
+             RotateAndTranslate(place);
+             auto* lens = static_cast<CameraLensNode*>(GetGameNode(&camera->nodes, NodeCameraLens));
+             g_RenderView = renderer->view;
 diff --git a/src/platform/native/levelrecipes.cpp b/src/platform/native/levelrecipes.cpp
 index 321230d..f957a62 100644
 --- a/src/platform/native/levelrecipes.cpp
@@ -259,10 +658,17 @@ index 321230d..f957a62 100644
  {
      std::vector<u8> header;
 diff --git a/src/platform/native/pads.cpp b/src/platform/native/pads.cpp
-index f78a1f3..ad446a2 100644
+index f78a1f3..df774b2 100644
 --- a/src/platform/native/pads.cpp
 +++ b/src/platform/native/pads.cpp
-@@ -5,6 +5,10 @@
+@@ -1,3 +1,6 @@
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++#include "../../../native/coop/CortexLife.h"
++#endif
+ // The controllers: the machine's gamepad (SDL3) and keyboard, presented to the game as a DualShock 2 on port 0 the way the PS2's
+ // libpad does (analog mode, two actuators, pressure sensitive mode), reporting what the PS2's report has: the button word
+ // (pressed 0), the sticks (0x80 the middle, up 0) and the buttons' pressures (0-255). See native/NATIVE.md for the mapping
+@@ -5,6 +8,10 @@
  #include "fixes.h"
  #include "platform/pads.h"
  #include "ui/bindings.h"
@@ -273,7 +679,7 @@ index f78a1f3..ad446a2 100644
  
  #include <SDL3/SDL.h>
  
-@@ -230,6 +234,32 @@ bool g_QuitAsked = false;
+@@ -230,6 +237,32 @@ bool g_QuitAsked = false;
  
  bool WatchPadEvents(void*, SDL_Event* event)
  {
@@ -306,7 +712,7 @@ index f78a1f3..ad446a2 100644
      if (event->type == SDL_EVENT_KEY_DOWN && event->key.scancode > SDL_SCANCODE_UNKNOWN &&
          event->key.scancode < SDL_SCANCODE_COUNT)
      {
-@@ -259,6 +289,9 @@ s32 Platform::Pads::Read(s32 port, s32 slot, u8* data)
+@@ -259,6 +292,9 @@ s32 Platform::Pads::Read(s32 port, s32 slot, u8* data)
      }
  
      SDL_PumpEvents();
@@ -316,7 +722,7 @@ index f78a1f3..ad446a2 100644
      if (g_QuitAsked)
      {
          // Quitting: the saves and settings are written as they're made, so nothing is left to keep
-@@ -282,7 +315,11 @@ s32 Platform::Pads::Read(s32 port, s32 slot, u8* data)
+@@ -282,12 +318,40 @@ s32 Platform::Pads::Read(s32 port, s32 slot, u8* data)
      const bool* state = SDL_GetKeyboardState(nullptr);
      for (int key = 0; key < SDL_SCANCODE_COUNT; key++)
      {
@@ -328,6 +734,35 @@ index f78a1f3..ad446a2 100644
          g_Latched[key] = false;
      }
  
+     NativeUi::ReadBindings(keys, g_Gamepad, &bound);
+     u32 buttons = bound.buttons;
++#ifdef _WIN32
++    auto& flight = Coop::admin;
++    if (Coop::SpectatingCortex())
++    {
++        bound.leftX = bound.leftY = bound.rightX = bound.rightY = StickMiddle;
++        buttons &= ButtonStart;
++        bound.l2Pressure = bound.r2Pressure = 0;
++    }
++    else if (flight.host && flight.flying)
++    {
++        bool move = flight.allowed && !flight.Open() && !Coop::chat.editing && SDL_GetKeyboardFocus();
++        flight.right = move ? (int(bound.leftX)-128)/128.f : 0;
++        flight.forward = move ? (128-int(bound.leftY))/128.f : 0;
++        bool up = (buttons & ButtonCross) || keys[SDL_SCANCODE_SPACE];
++        bool down = (buttons & ButtonCircle) || keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_RCTRL];
++        flight.rise = move ? int(up)-int(down) : 0;
++        flight.turn = move ? (int(bound.rightX)-128)/128.f : 0;
++        flight.tilt = move ? (128-int(bound.rightY))/128.f : 0;
++        bound.rightX = bound.rightY = StickMiddle;
++        bound.leftX = bound.leftY = StickMiddle;
++        buttons &= ButtonStart | ButtonSelect | ButtonR3;
++        bound.l2Pressure = bound.r2Pressure = 0;
++    }
++#endif
+     u8 pressure[PressureReportBytes] = {};
+     pressure[PressureL2] = bound.l2Pressure;
+     pressure[PressureR2] = bound.r2Pressure;
 diff --git a/src/platform/native/quickstart.cpp b/src/platform/native/quickstart.cpp
 index 9d6926c..0fc10bb 100644
 --- a/src/platform/native/quickstart.cpp
@@ -394,7 +829,7 @@ index 9d6926c..0fc10bb 100644
      }
  
 diff --git a/src/platform/native/ui/bindings.cpp b/src/platform/native/ui/bindings.cpp
-index b0956c9..320e1a9 100644
+index b0956c9..bceaf3e 100644
 --- a/src/platform/native/ui/bindings.cpp
 +++ b/src/platform/native/ui/bindings.cpp
 @@ -2,6 +2,9 @@
@@ -417,6 +852,17 @@ index b0956c9..320e1a9 100644
      SDL_MouseButtonFlags mouse = mouseHere ? SDL_GetMouseState(nullptr, nullptr) : 0;
      bool wheelUp = false;
      bool wheelDown = false;
+@@ -700,6 +706,10 @@ void ReadBindings(const bool* keys, SDL_Gamepad* gamepad, BoundPad* pad)
+     // Left Ctrl toggles walking for the keys' movement (keyboard play runs by default)
+     static bool walkKeyWas = false;
+     bool walkKey = walkHeld;
++#ifdef _WIN32
++    // Ctrl descends in flight. Do not change the walk toggle or retrigger it on landing.
++    if (Coop::admin.flying) walkKeyWas = walkKey;
++#endif
+     if (walkKey && !walkKeyWas && playing)
+     {
+         g_Walking = !g_Walking;
 diff --git a/src/platform/native/ui/fpscounter.cpp b/src/platform/native/ui/fpscounter.cpp
 index 028cc49..cb4f432 100644
 --- a/src/platform/native/ui/fpscounter.cpp
@@ -578,7 +1024,7 @@ index 1270f99..22eb44a 100644
      {
          g_CursorShown = show;
 diff --git a/src/platform/native/ui/mouselook.cpp b/src/platform/native/ui/mouselook.cpp
-index 421aa78..1d2f437 100644
+index 421aa78..0a337b6 100644
 --- a/src/platform/native/ui/mouselook.cpp
 +++ b/src/platform/native/ui/mouselook.cpp
 @@ -7,6 +7,9 @@
@@ -606,11 +1052,42 @@ index 421aa78..1d2f437 100644
  {
      bool playing = Playing();
 +#ifdef _WIN32
-+    if (Coop::admin.Open()) playing=false;
++    if (Coop::admin.Open() || (Coop::admin.flying && !Coop::admin.allowed)) playing=false;
 +#endif
      g_InPlay = playing;
      if (!playing)
      {
+@@ -155,7 +164,11 @@ void MouseLookFrame()
+     // The window holds the mouse in play with mouse look on, in front (headless: never; the look test's motion without a window)
+     SDL_Window* focus = SDL_GetKeyboardFocus();
+     bool scripted = LookTestActive();
+-    bool want = playing && IsOn(OptionMouseLook) && (scripted || (focus != nullptr && !Native::GetSettings().headless));
++    bool look = IsOn(OptionMouseLook);
++#ifdef _WIN32
++    look = look || (Coop::admin.host && Coop::admin.flying);
++#endif
++    bool want = playing && look && (scripted || (focus != nullptr && !Native::GetSettings().headless));
+     if (want == g_Relative)
+     {
+         return;
+@@ -203,6 +216,17 @@ bool MouseLookStick(f32* x, f32* y)
+     }
+ 
+     s32 sensitivity = std::max<s32>(1, GetOption(OptionMouseSensitivity));
++#ifdef _WIN32
++    // In flight consume the relative motion once, without stick acceleration or decay.
++    if (Coop::admin.host && Coop::admin.flying)
++    {
++        float radians = .00045f * sensitivity;
++        Coop::admin.Aim((IsOn(OptionInvertCameraX) ? -dx : dx)*radians,
++                        (IsOn(OptionInvertMouseY) ? dy : -dy)*radians);
++        g_StickX = g_StickY = *x = *y = 0.f;
++        return false;
++    }
++#endif
+     f32 fullSpeed = FullSpeedAtOne / static_cast<f32>(sensitivity);
+     f32 most = static_cast<f32>(std::max<s32>(1, sensitivity - StickSensitivity + 1));
+     // Each axis by its own motion; an axis without any falls back to the middle
 diff --git a/src/platform/native/ui/options.cpp b/src/platform/native/ui/options.cpp
 index e47e120..9c1311f 100644
 --- a/src/platform/native/ui/options.cpp
@@ -637,15 +1114,17 @@ index e47e120..9c1311f 100644
          {
              break;
 diff --git a/src/platform/native/ui/overlay.cpp b/src/platform/native/ui/overlay.cpp
-index 7778431..f8d47f6 100644
+index 7778431..326a904 100644
 --- a/src/platform/native/ui/overlay.cpp
 +++ b/src/platform/native/ui/overlay.cpp
-@@ -2,6 +2,12 @@
+@@ -2,6 +2,14 @@
  // the bundled fonts (native/third_party/fonts) read with stb_truetype for their (native/third_party/fonts/README.md: Luckiest Guy under the Apache License 2.0, Fredoka under the SIL Open Font License),
  // and the window's points mapped into the 1280 x 720 reference space
  #include "ui/overlayinternal.h"
 +#ifdef _WIN32
++#include "coop.h"
 +#include "../../../../native/coop/PartnerTag.h"
++#include "../../../../native/coop/SessionOverlay.h"
 +#include "../../../../native/coop/ChatOverlay.h"
 +#include "../../../../native/coop/AdminOverlay.h"
 +#include "graphics/png.h"
@@ -653,13 +1132,98 @@ index 7778431..f8d47f6 100644
  
  #include "native.h"
  
-@@ -324,6 +330,23 @@ OverlayFrame& RecordingFrame()
+@@ -73,6 +81,16 @@ void LoadFonts()
+     {
+         FontFile& font = g_Fonts[face];
+         std::string used;
++#ifdef _WIN32
++        if (face == static_cast<u32>(OverlayFont::Session))
++        {
++            static constexpr unsigned char bytes[] = {
++#embed "../../../../native/coop/SessionArt/NTranced.otf"
++            };
++            font.data.assign(bytes, bytes + sizeof bytes);
++            used = "NTranced.otf";
++        }
++#endif
+         for (const std::string& folder : folders)
+         {
+             for (const std::string& name : names[face])
+@@ -322,8 +340,92 @@ OverlayFrame& RecordingFrame()
+     return g_Frame;
+ }
  
++#ifdef _WIN32
++static void DrawBossWait(OverlayFrame& frame, Coop::BossScreen::Stage stage)
++{
++    using namespace Coop::BossScreen;
++    frame.NoClip();
++    frame.NoTransform();
++    const auto& ring=Coop::ringView;
++    if (ring.visible)
++    {
++        OverlayFrame::Command command{};
++        command.kind=CommandKind::BossRing;
++        command.ring=ring;
++        frame.Commands().push_back(command);
++    }
++    if (ring.visible) frame.Transform(.65f,224.f,-140.f);
++    frame.Image(OverlayImage::BossBoard, 300, 253, 680, 184);
++    auto label = [&](const char* caption, float y, float size, float limit, u32 colour, OverlayFont font) {
++        TextStyle style;
++        style.font = font;
++        style.size = size;
++        style.colour = Hex(colour);
++        style.dropY = size >= 30 ? 3.f : 2.f;
++        style.dropColour = Hex(0x30112d);
++        style.outline = size >= 30 ? 5.f : 3.f;
++        style.outlineColour = Hex(0x41142a);
++        float width = OverlayTextWidth(caption, style);
++        if (width > limit) style.size *= limit/width;
++        frame.Text(caption, 640, y, style, OverlayAlign::Centre);
++    };
++    if (ring.visible)
++    {
++        label(ring.count==2 ? "CHEFE   2 / 2" : ring.count ? "CHEFE   1 / 2" : "CHEFE   0 / 2",
++              290, 23, 145, 0xfff8c9, OverlayFont::Display);
++        label(ring.count==2 ? "Dupla pronta!" : ring.inside ? "Aguardando o parceiro" : "Entre no c\xedrculo",
++              339, 39, 407, 0xffdf34, OverlayFont::Display);
++        label("A cena come\xe7""a com os dois dentro do c\xedrculo.", 388, 21, 404, 0xfff7d7, OverlayFont::BodyBold);
++        frame.NoTransform();
++        return;
++    }
++    label("CHEFE   1 / 2", 290, 23, 145, 0xfff8c9, OverlayFont::Display);
++    label(stage == Reconnecting ? "Reconectando..." : "Aguardando o parceiro",
++          339, 39, 407, 0xffdf34, OverlayFont::Display);
++    const char* hint = stage == Reconnecting ? "Sem sinal. Tentando por 8 segundos." :
++                       stage == Combat ? "A luta come\xe7""a quando os dois estiverem prontos." :
++                                         "A cena come\xe7""a quando os dois chegarem.";
++    label(hint, 388, 21, 404, 0xfff7d7, OverlayFont::BodyBold);
++}
++#endif
++
  void SubmitFrame()
  {
 +#ifdef _WIN32
++    auto stage = Coop::BossWaitScreen();
++    if (stage != Coop::BossScreen::Hidden || Coop::ringView.visible) DrawBossWait(g_Frame, stage);
++    if (!Coop::chat.editing && !Coop::admin.Open())
++        Coop::DrawSession(g_Frame,g_WindowPixelWidth,g_WindowPixelHeight);
++    // Opt-in offscreen regression shots of each side of a boss knockdown.
++    static const char* rescueShot = std::getenv("TWIN_SWEEP_LEVEL") ? std::getenv("TWIN_COOP_RESCUE_SHOT") : nullptr;
++    if (rescueShot && Coop::sessionHud.visible && (Coop::sessionHud.reviveMs ||
++        Coop::sessionHud.mine.data.status==Coop::SessionInfo::Ghost))
++    {
++        static int count;
++        if (++count==18)
++        {
++            std::vector<u32> pixels;
++            if (RenderFrameOffscreen(1280,720,&pixels) && WritePng(rescueShot,pixels.data(),1280,720))
++                Native::Log("coop test: revive HUD ms=%u",Coop::sessionHud.reviveMs);
++        }
++    }
 +    Coop::DrawChat(g_Frame);
-+    if (Coop::partnerTag.Draw(g_Frame, g_WindowPixelWidth, g_WindowPixelHeight))
++    if (stage == Coop::BossScreen::Hidden && Coop::partnerTag.Draw(g_Frame, g_WindowPixelWidth, g_WindowPixelHeight))
 +    {
 +        // Opt-in test capture. Headless game dumps normally omit the native UI.
 +        static const char* shot = std::getenv("TWIN_SWEEP_LEVEL") ? std::getenv("TWIN_COOP_TAG_SHOT") : nullptr;
@@ -673,15 +1237,75 @@ index 7778431..f8d47f6 100644
 +        }
 +    }
 +    Coop::DrawAdmin(g_Frame,Coop::chat.now);
++    Coop::ringView.visible=false;
 +#endif
      std::lock_guard<std::mutex> lock(g_SubmitLock);
      g_Submitted = g_Recording;
  }
+diff --git a/src/platform/native/ui/overlay.h b/src/platform/native/ui/overlay.h
+index fb5dc1c..fb647c7 100644
+--- a/src/platform/native/ui/overlay.h
++++ b/src/platform/native/ui/overlay.h
+@@ -35,6 +35,7 @@ enum class OverlayFont : u32
+     Display,
+     Body,
+     BodyBold,
++    Session,
+     Count,
+ };
+ 
+@@ -101,6 +102,10 @@ enum class OverlayImage : u32
+     MouseMiddle,
+     MouseWheelUp,
+     MouseWheelDown,
++    BossBoard,
++    CrashFace,
++    CortexFace,
++    NinaFace,
+     Count,
+ };
+ // Whether an image's art is there to draw (the Xbox's and the Switch's need the disc)
+diff --git a/src/platform/native/ui/overlayinternal.h b/src/platform/native/ui/overlayinternal.h
+index 2bc079f..dac601b 100644
+--- a/src/platform/native/ui/overlayinternal.h
++++ b/src/platform/native/ui/overlayinternal.h
+@@ -2,6 +2,7 @@
+ 
+ // The overlay's parts' shared insides (overlay.cpp records and measures, overlayrender.cpp draws)
+ #include "ui/overlay.h"
++#include "../../../../native/coop/BossRingView.h"
+ 
+ #include <algorithm>
+ #include <string>
+@@ -19,6 +20,7 @@ enum class CommandKind : u32
+     Image,
+     Clip,
+     NoClip,
++    BossRing,
+ };
+ 
+ struct OverlayFrame::Command
+@@ -35,6 +37,7 @@ struct OverlayFrame::Command
+     OverlayImage image;
+     f32 alpha;
+     f32 seconds;
++    Coop::BossRingView ring{};
+ };
+ 
+ const stbtt_fontinfo* OverlayFontInfo(OverlayFont face);
 diff --git a/src/platform/native/ui/overlayrender.cpp b/src/platform/native/ui/overlayrender.cpp
-index 07768a3..9c09dc3 100644
+index 07768a3..a1c48f8 100644
 --- a/src/platform/native/ui/overlayrender.cpp
 +++ b/src/platform/native/ui/overlayrender.cpp
-@@ -17,6 +17,7 @@
+@@ -5,6 +5,7 @@
+ // (its gradient, the ring target, the Twinsanity spiral of native/design/options/spiral_grey.svg: two Archimedean arms
+ // r = 10 + 35.45 theta over 2.2 turns), images
+ #include "ui/overlayinternal.h"
++#include "../../../../native/coop/BossBoard.h"
+ #include "ui/nativeui.h"
+ 
+ #include "graphics/display.h"
+@@ -17,6 +18,7 @@
  #include <chrono>
  #include <cmath>
  #include <cstddef>
@@ -689,7 +1313,163 @@ index 07768a3..9c09dc3 100644
  #include <cstring>
  #include <map>
  #include <memory>
-@@ -732,6 +733,24 @@ bool RenderFrameOffscreen(u32 width, u32 height, std::vector<u32>* pixels)
+@@ -51,6 +53,12 @@ uniform int mode;
+ uniform sampler2D atlas;
+ uniform vec4 rect;
+ uniform float radius;
++uniform vec4 localMask;
++uniform vec4 peerMask;
++float ringCover(vec4 mask)
++{
++    return smoothstep(.73,1.14,length((pixel-mask.xy)/max(mask.zw,vec2(.01))));
++}
+ uniform vec4 fillTop;
+ uniform vec4 fillBottom;
+ uniform float border;
+@@ -161,6 +169,21 @@ void main()
+         vec4 t = texture(atlas, texel);
+         colour = vec4(t.rgb, t.a * tint.a);
+     }
++    else if (mode == 6)
++    {
++        // Radius across the strip and angle along it. A narrow hot core,
++        // a soft aura, and short streaks moving around the inner edge.
++        float d = abs(texel.x);
++        float edge = max(fwidth(texel.x), .025);
++        float core = 1.0 - smoothstep(.10, .10 + edge, d);
++        float glow = exp(-4.6 * d);
++        float streak = smoothstep(.2, .95, sin(texel.y*8.0 - time*3.0));
++        float line = (1.0 - smoothstep(.025, .025 + edge, abs(texel.x + .42))) * streak;
++        vec3 ink = mix(tint.rgb, vec3(1.0, .98, .78), .7 * core);
++        float alpha = max(line, max(core, glow * (.86 + .14*sin(time*4.0))));
++        alpha *= ringCover(localMask)*ringCover(peerMask);
++        colour = vec4(ink, alpha * (1.0 - smoothstep(.85, 1.0, d)));
++    }
+     else if (mode == 5)
+     {
+         // A PlayStation face button: a dark round button, its shape in its colour (radius: 0 cross, 1 circle, 2 square, 3 triangle)
+@@ -545,6 +568,38 @@ void DrawBoxCommand(Renderer& r, const OverlayFrame::Command& command)
+     DrawBox(r, x, y, w, h, radius, s.fill, s.fillBottom, s.border * r.scale, s.borderColour, 0.0f);
+ }
+ 
++#ifdef _WIN32
++// Decode the supplied transparent portraits once per renderer, including
++// their full alpha channel. No companion files or separate installer.
++static bool Portrait(OverlayImage image, std::vector<u32>& pixels, s32& width, s32& height)
++{
++    static constexpr unsigned char crash[] = {
++#embed "../../../../native/coop/SessionArt/Crash.png"
++    };
++    static constexpr unsigned char cortex[] = {
++#embed "../../../../native/coop/SessionArt/Cortex.png"
++    };
++    static constexpr unsigned char nina[] = {
++#embed "../../../../native/coop/SessionArt/Nina.png"
++    };
++    SDL_IOStream* source = image == OverlayImage::CortexFace ? SDL_IOFromConstMem(cortex,sizeof cortex) :
++                           image == OverlayImage::NinaFace ? SDL_IOFromConstMem(nina,sizeof nina) :
++                           SDL_IOFromConstMem(crash,sizeof crash);
++    SDL_Surface* png = source ? SDL_LoadPNG_IO(source,true) : nullptr;
++    if (!png) return false;
++    SDL_Surface* rgba = SDL_ConvertSurface(png,SDL_PIXELFORMAT_RGBA32);
++    SDL_DestroySurface(png);
++    if (!rgba) return false;
++    width = rgba->w;
++    height = rgba->h;
++    pixels.resize(size_t(width)*height);
++    for (s32 y=0; y<height; ++y)
++        std::memcpy(pixels.data()+y*width,static_cast<const u8*>(rgba->pixels)+y*rgba->pitch,width*4);
++    SDL_DestroySurface(rgba);
++    return true;
++}
++#endif
++
+ u32 ImageTexture(Renderer& r, OverlayImage image)
+ {
+     u32 index = static_cast<u32>(image);
+@@ -557,7 +612,17 @@ u32 ImageTexture(Renderer& r, OverlayImage image)
+     std::vector<u32> pixels;
+     s32 width = 0;
+     s32 height = 0;
+-    if (!ImageArt(image, &pixels, &width, &height))
++    if (image == OverlayImage::BossBoard)
++    {
++        Coop::BossBoard(pixels, width, height);
++    }
++#ifdef _WIN32
++    else if (image >= OverlayImage::CrashFace && image <= OverlayImage::NinaFace)
++    {
++        if (!Portrait(image,pixels,width,height)) return 0;
++    }
++#endif
++    else if (!ImageArt(image, &pixels, &width, &height))
+     {
+         return 0;
+     }
+@@ -591,6 +656,52 @@ void DrawImage(Renderer& r, const OverlayFrame::Command& command)
+     DrawQuads(r, quad);
+ }
+ 
++// Project both edges of each segment independently, including the
++// perspective divide. The ring stays in the same spot as the camera turns.
++void DrawBossRing(Renderer& r, const Coop::BossRingView& ring)
++{
++    auto& gpu=*r.gpu;
++    gpu.Uniform1i(Uniform(r,"mode"),6);
++    gpu.Uniform1f(Uniform(r,"time"),ring.phase);
++    SetColour(r,"tint",Hex(ring.inside ? 0x0dffbe : 0xff43da));
++    float halfW=std::min(r.width*.5f,r.height*ring.aspect*.5f);
++    float halfH=halfW/ring.aspect;
++    for (int slot=0;slot<2;++slot)
++    {
++        const auto& mask=ring.actor[slot];
++        gpu.Uniform4f(Uniform(r,slot ? "peerMask" : "localMask"),r.width*.5f+halfW*mask[0],
++                      r.height*.5f-halfH*mask[1],halfH*mask[2],halfH*mask[3]);
++    }
++    std::vector<Vertex> strip;
++    constexpr int sides=96;
++    strip.reserve(6*sides);
++    Vertex last[2]{};
++    bool previous=false;
++    for (int i=0;i<=sides;++i)
++    {
++        float angle=i*(6.28318531f/sides);
++        float x=std::cos(angle), z=std::sin(angle);
++        Vertex pair[2]{};
++        bool shown=true;
++        for (int j=0;j<2;++j)
++        {
++            float dir=j ? 1.f : -1.f;
++            auto clip=[&](int k) {
++                return ring.axis[0][k]+(1.f+.20f*dir)*(ring.axis[1][k]*x+ring.axis[2][k]*z);
++            };
++            float w=clip(2);
++            if (!(w>.10f)) { shown=false; break; }
++            pair[j]={r.width*.5f+halfW*clip(0)/w, r.height*.5f-halfH*clip(1)/w,dir,angle};
++        }
++        if (shown && previous)
++            strip.insert(strip.end(),{last[0],last[1],pair[0],last[1],pair[1],pair[0]});
++        previous=shown;
++        last[0]=pair[0];
++        last[1]=pair[1];
++    }
++    DrawQuads(r,strip);
++}
++
+ // A frame's commands drawn by a backend's recording on its bound framebuffer, of a size
+ void DrawFrame(Renderer& r, Hw::Gpu& gpu, const std::vector<OverlayFrame::Command>& commands, int pixelWidth, int pixelHeight)
+ {
+@@ -624,6 +735,9 @@ void DrawFrame(Renderer& r, Hw::Gpu& gpu, const std::vector<OverlayFrame::Comman
+             DrawQuads(r, quad);
+             break;
+         }
++        case CommandKind::BossRing:
++            DrawBossRing(r, command.ring);
++            break;
+         case CommandKind::Box:
+             DrawBoxCommand(r, command);
+             break;
+@@ -732,6 +846,24 @@ bool RenderFrameOffscreen(u32 width, u32 height, std::vector<u32>* pixels)
      gpu.Viewport(0, 0, static_cast<s32>(width), static_cast<s32>(height));
      gpu.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
      gpu.Clear(Hw::ClearColour);
@@ -714,6 +1494,66 @@ index 07768a3..9c09dc3 100644
      // The frame recorded last (the game's thread is this one in headless runs)
      NoteWindow(static_cast<int>(width), static_cast<int>(height), 1.0f);
      DrawFrame(g_Shots, gpu, RecordingFrame().Commands(), static_cast<int>(width), static_cast<int>(height));
+diff --git a/src/platform/native/ui/sweep.cpp b/src/platform/native/ui/sweep.cpp
+index 2ab4f45..79444c7 100644
+--- a/src/platform/native/ui/sweep.cpp
++++ b/src/platform/native/ui/sweep.cpp
+@@ -5,6 +5,9 @@
+ // (180) seconds. The input: the left stick turned round a little each cycle, cross and square now and then, any held button
+ // skipping the cutscenes ("hold any button to skip": cross is held 1 s each cycle)
+ #include "ui/bindings.h"
++#ifdef _WIN32
++#include "../../../../native/coop/CortexBattle.h"
++#endif
+ 
+ #include "cutsceneskip.h"
+ #include "native.h"
+@@ -878,6 +881,45 @@ void HopFrame()
+         return;
+     }
+ 
++#ifdef _WIN32
++    // Wait for the two scripts and their first battle snapshots. A slow
++    // disc load must not inject a hit during the entrance or cutscene.
++    if (targets[next] == "battle")
++    {
++        if (!Coop::CortexBattleActive()) return;
++        next++;
++        lastHop = now - std::chrono::seconds(2);
++        return;
++    }
++    // Local PAL robot impacts for the two-instance regression test.
++    if (targets[next]=="saw" || targets[next]=="missile" || targets[next]=="core")
++    {
++        unsigned message=targets[next]=="saw" ? 105 : targets[next]=="missile" ? 106 : 59;
++        if (!Coop::TestRobotImpact(player,message)) return;
++        next++;
++        lastHop=now;
++        return;
++    }
++    // A deterministic lethal contact for headless co-op tests. A long
++    // fall may leave the arena before the character actually dies.
++    if (targets[next] == "lethal")
++    {
++        auto* node = AgentNodeOf(player);
++        if (node && node->agent && player->place)
++        {
++            ContactMessage hit{};
++            ContactMessage::Construct(&hit);
++            hit.point = player->place->position;
++            hit.hitKinds = HitGeneric;
++            hit.damage = 100;
++            CallVirtual<void>(node->agent, node->agent->vtable, Agent::ContactSlot, &hit, nullptr, 0u);
++        }
++        next++;
++        lastHop = now;
++        return;
++    }
++#endif
++
+     // "die": the player dropped 200 units below where it is (it falls to its death; play starts again at its checkpoint)
+     if (targets[next] == "die")
+     {
 diff --git a/src/platform/native/ui/trail.cpp b/src/platform/native/ui/trail.cpp
 index c065cca..e2c63a6 100644
 --- a/src/platform/native/ui/trail.cpp

@@ -4,7 +4,7 @@ O guia para jogar está em [LEIA-ME.txt](LEIA-ME.txt). A base do projeto é o co
 
 ## Compilação
 
-Use a configuração do [port para Windows](../WINDOWS.md) e o disco PAL. Nesta cópia local, as dependências já estão em `build`, o PS2DEV foi configurado em `local.json` e o CMake usa o SDL 3.4.18, o FFmpeg 9.1 LGPL compartilhado e OpenGL. Execute na raiz de Multiplayer no PowerShell.
+Use a configuração do [port para Windows](../WINDOWS.md) e o disco PAL. Configure as dependências em `build` e o PS2DEV em `local.json`. Execute os comandos na raiz do port preparado pelo PowerShell.
 
 ```powershell
 $llvm = (Get-Item build\llvm-mingw-*\bin).FullName
@@ -26,9 +26,19 @@ Na engrenagem, a opção "Pular introdução" salva 1 ou 0 em `User/skip-intro.t
 
 ## Nicknames
 
-O launcher salva o campo em `User/nickname.txt`. A conexão CTP3 usa nomes de até 16 bytes em Latin-1 e inclui os dois nomes nas confirmações da sessão. Os launchers anteriores não são compatíveis. Somente o apelido remoto segue para o jogo, pelo campo no deslocamento 44 do mapeamento do anfitrião ou pela variável `CTCOOP_PARTNER` do convidado. O formato das poses UDP continua igual.
+O launcher salva o campo em `User/nickname.txt`. A conexão CTP3 usa nomes de até 16 bytes em Latin-1 e inclui os dois nomes nas confirmações da sessão. Os launchers anteriores não são compatíveis. O apelido remoto chega ao jogo pelo campo no deslocamento 44 do mapeamento do anfitrião ou pela variável `CTCOOP_PARTNER` do convidado. O formato das poses UDP continua igual.
 
 O jogo calcula a posição acima das articulações do parceiro, usa a mesma câmera e transformação que desenham o personagem e entrega uma etiqueta por quadro à interface. A etiqueta respeita as barras laterais e só aparece se a projeção estiver na tela e a menos de 60 unidades da câmera. Como parte da interface, ela pode aparecer sobre obstáculos. O teste do launcher usa nomes diferentes e salva a imagem de cada lado em `host/tag.png` e `guest/tag.png` na pasta do teste.
+
+### Lista da sessão
+
+O jogo lê o apelido local em UTF-8 de User/nickname.txt ao abrir no modo cooperativo. Na lateral esquerda, SessionOverlay.h desenha o anfitrião em cima e o convidado embaixo. A opção original usa progress.play.character. As skins escolhidas pelo F2 têm prioridade. O painel usa a contagem de reservas de oleg.cpp, descontando a vida em uso. A morte é a transição para state.dead. O fantasma é um estado distinto. Enquanto o jogador estiver morto ou em resgate, o apelido fica vermelho e riscado. O horário da morte permanece em HUD1 por compatibilidade e fica oculto na lista. A entrada na sessão pode ativar o salto do ícone e não recebe uma legenda.
+
+O painel usa 82% da escala original. O texto tem contorno e o fundo é transparente. PortraitMotion anima cada retrato a partir do tempo de quadro em milissegundos. Quando a dupla se conecta, SessionHud::Welcome registra o identificador da sessão do parceiro e aciona o som de confirmação do menu. A nova linha desliza por 540 ms. O jogo aguarda o HUD ficar visível caso o chat ou o F2 estejam abertos. Pausas, reaparecimentos e uma perda breve de sinal na mesma sessão não repetem o aviso. A animação roda localmente e aproveita os estados existentes de entrada, troca de skin, morte e fantasma.
+
+SessionHud.h e coop_link.h transportam HUD1, com 20 bytes de dados no canal autenticado por sessão, ID de destinatário e sequência própria. O envio ocorre nas mudanças e a cada 600 ms. Após 2,4 s sem HUD1, a lista usa a skin ou pose conhecida e omite as vidas do parceiro. O painel só lê informações de jogo. Nunca escreve as vidas recebidas na partida.
+
+Os três PNGs e a fonte OTF fornecidos para esta instalação ficam em native/coop/SessionArt e entram no executável pelo recurso #embed do Clang usado no port. A SDL 3.4 lê os retratos na primeira utilização. Nos apelidos, a fonte N. Tranced usa Fredoka Bold para letras acentuadas e sublinhado ausentes. SessionName desenha S e s com Luckiest Guy, ajustando a altura e a linha de base para preservar as aberturas da letra no tamanho do HUD. O pacote não precisa de uma pasta de fontes adicional. Para testar, use link_test.cpp e compare as duas telas após trocar skins no F2, morrer, reaparecer e entrar como fantasma durante uma luta. TWIN_COOP_TAG_SHOT na execução headless permite verificar a posição da lista.
 
 ## Testes
 
@@ -89,6 +99,92 @@ Os testes de explosão comparam a vida antes e depois do impacto, a criação de
 Com `--bridge`, o convidado ativa a TNT da praia e o anfitrião pousa no tronco. Com `--bridge-host`, os papéis se invertem. O teste confirma os dois contatos com a árvore, a vida de quem ficou longe, a volta da caixa e a altura do personagem sobre o tronco. Sem o contato, ele cai até a areia.
 
 Em `--detonator`, o parceiro pisa no detonador em HubB e o host atravessa o tronco depois das três Nitros. Em `--chain`, o parceiro ativa a TNT de HighPath e se afasta antes da explosão. O teste confere as seis Nitros, suas posições, o retorno e a ausência de eventos duplicados. As variantes com sufixo `-host` invertem os papéis. Em testes locais com `TWIN_SWEEP_LEVEL` e endereço 127.0.0.1, os jogos usam UDP 41365 e 41366.
+
+## Entrada nas lutas contra chefes
+
+Os dois PCs precisam da mesma atualização. O primeiro jogador pode se movimentar durante a espera no círculo. Depois de confirmada a dupla, a apresentação começa. Quem pular a cena espera o outro terminar antes do combate. O chat continua disponível.
+
+- Na entrada, ExecuteLevel em behaviours.cpp mantém o sub-roteiro da apresentação no início enquanto HoldBossDirector aguarda os jogadores. O Mecha-Bandicoot também usa esse ponto para coordenar os ataques descritos abaixo. A arena de Cortex usa o centro da plataforma PAL. Nos outros roteiros identificados, a primeira chegada define o centro e o anfitrião resolve chegadas simultâneas.
+- BossCircle.h e coop_link.h usam mensagens autenticadas BCR1 com sequência, área, centro, número de entrada e confirmação do parceiro. Sair, pausar ou morrer cancela a presença. Cada lado precisa permanecer 240 ms dentro do raio de 2,25 unidades e confirmar a entrada atual do outro. O círculo só é ativado entre versões compatíveis. A espera anterior continua disponível como fallback para roteiros sem um sub-roteiro reconhecido ou versões sem BCR1.
+- ProjectBossRing projeta o plano do chão com a câmera da fase. BossRingView.h guarda os dados para o HUD. DrawBossRing em overlayrender.cpp desenha o anel e atenua o brilho sobre os dois personagens. A projeção usa a altura do centro e pode atravessar obstáculos em terrenos irregulares.
+- O teste boss_test.py --case circle aplica o analógico do jogo para tirar o anfitrião do círculo e retornar após a chegada do convidado. Confira no log se o estado 13 aparece somente após a segunda entrada e a confirmação da dupla.
+
+- Em commandsgame.cpp, DeferBossIntro identifica o roteiro PAL antes de StartCutscene. O jogo registra o diretor e adia a transição para o estado 13. ResumeBossIntro usa apenas a duração guardada. A lista cobre Cortex e Mecha-Bandicoot, Tikimon, Henchmania, Dingodile, Uka Uka, Madame Amberly e Evil Twins. Em gamecontroller.cpp, Playing mantém a pausa dos relógios. PlayHealth também cobre entradas diretas.
+- BossGate.h e coop_link.h mantêm duas confirmações autenticadas e independentes por sessão, arena e visita. BSI1 libera a apresentação e BSS1 libera o combate. Repetir a confirmação após a liberação cobre pacotes perdidos. Sem BSI1 a versão anterior mantém o comportamento dela. O limite de 8 segundos sem sinal conta no mínimo a partir da chegada para a apresentação. Jogar sozinho dispensa a espera.
+- A placa é desenhada com texto nativo sobre uma textura transparente gerada por BossBoard.h e armazenada no cache do renderizador. Em overlay.cpp, DrawBossWait distingue entrada, reconexão e início do combate.
+- Rode link_test.cpp e, na árvore preparada, python native/coop/boss_test.py "caminho-do-disco.iso" --case guest. Repita com --case host e --case disconnect. O teste usa o gatilho de proximidade na arena de Cortex. Confira se o estado 13 aparece somente após a liberação. O convidado pula antes do anfitrião no caso guest. Em disconnect o parceiro permanece na praia até sair. Para conferir pela VPN, compare os eventos Boss | de cada PC.
+
+## Vida compartilhada no primeiro Cortex (PAL)
+
+Com ambos atualizados, o anfitrião soma os acertos confirmados nos dois jogos e anuncia o total, limitado a três. CortexLife.h e coop_link.h usam mensagens autenticadas CHP2 por sessão, visita, tentativa e papel. Cada participante retransmite a própria contagem cumulativa ou, no caso do anfitrião, o total. Isso cobre perdas e duplicatas. Versões sem CHP2 continuam com barras independentes.
+
+Em commandsgame.cpp, BossBar identifica a instância pela arena, roteiro 3503, ícone 1122 e barra de três pontos. BossHit conta somente o dano aceito pelo roteiro 3501. Em coop.cpp, CortexFrame solicita uma reação de dano de cada vez por ContactSlot e espera o comando do jogo. Uma reação recebida não gera outro acerto local. A barra em oleg.cpp mostra o total enquanto os roteiros alcançam o mesmo estágio. O teleporte e a reação anterior podem atrasar a transição. A vitória continua usando CBF1. O Mecha-Bandicoot usa MHP1, descrito abaixo.
+
+SpectatingCortex mantém o jogo em movimento enquanto o jogador está como fantasma. characterframe.cpp imobiliza o personagem e pads.cpp interrompe os controles de combate. Uma vitória durante a contagem libera o fantasma. A câmera continua local. A colisão de cada personagem com os ataques também é local.
+
+### Pausa, transições e Mecha-Bandicoot
+
+HoldBossDirector mantém a espera do roteiro quando o círculo já está ativo, inclusive no primeiro quadro ao sair da pausa, antes de Frame identificar o personagem. Na primeira arena, InterceptBossHit bloqueia golpes na espera da vitória e durante a transição com a barra encerrada. O modo de combate com a nova barra encerra essa proteção.
+
+O robô habilita a barra de sete pontos no roteiro 3751 com o ícone 1025. MechaLife em CortexLife.h e coop_link.h envia MHP1 autenticado com as duas visitas, a tentativa e os acertos locais acumulados por parte. Cada lado soma as contribuições e limita a dois pontos da serra, dois dos foguetes e três do corpo. O jogo aplica o dano do corpo depois das duas armas. RobotImpact verifica o objeto local e sua tabela de gatilhos antes de enfileirar a mensagem nativa 105, 106 ou 59. BossHit conta o dano confirmado pelo roteiro 3753 uma vez e exclui o golpe replicado do próximo envio. Os dois jogos precisam entender MHP1 para compartilhar os acertos.
+
+Use boss_test.py --case pause para sair do círculo, pausar, voltar e aguardar o parceiro. Em --case mecha, o anfitrião derrota Cortex e o convidado atinge os três componentes do robô. O teste usa mensagens de impacto simuladas com TWIN_HOP, compara as sete reações, verifica a recuperação do fantasma, aplica contatos fatais após as vitórias e confere a entrada na caverna.
+
+### Movimento e ataques do Mecha-Bandicoot
+
+Na troca de chefe, CortexBattle em coop_link.h limpa a sequência, os alvos e os objetos do Cortex. O robô usa MBA1, com a mesma estrutura de 764 bytes de CBA1 e identificação distinta. O anfitrião envia a posição, a rotação e o alvo. A mira usa o jogador ativo e troca de alvo quando alguém vira fantasma. MechaFocus em conditionchecks.cpp também usa esse alvo ao verificar se o robô já está virado para o jogador. O campo phase identifica os danos aplicados a cada arma e ao corpo. Barras de mesmo tamanho com partes diferentes não sincronizam os projéteis.
+
+HoldMecha coordena a entrada nos roteiros PAL de salto (3809), mísseis (3781), serra (3783) e tiro carregado (3925). Os 16 bits altos de wave numeram os movimentos da fase, distinguindo rajadas consecutivas. Os 16 bits baixos identificam a ação local. Os dois jogos comparam o movimento antes de liberar o primeiro quadro. A espera dura até 350 ms, ou até 6 s no primeiro salto para acomodar tempos de retorno diferentes após uma derrota. Sem mensagens recentes por 600 ms, ou em versões sem MBA1, o roteiro segue localmente. Nenhum pacote escolhe um comando a executar.
+
+ArenaFrame corrige a transformação do robô 626 no convidado e associa os mísseis 628 e tiros 600 por movimento e ordem. Os braços continuam presos ao modelo local. Só o projétil em voo no roteiro de origem é corrigido. Colisões, desvios, rebatidas e as animações continuam locais. A sincronização de dano continua em MHP1. Uma perda longa de conexão ou tempos de simulação muito diferentes podem separar os dois roteiros.
+
+Use boss_test.py --case robot para posicionar os jogadores em lados opostos e conferir as duas rajadas, a serra, o tiro carregado e a posição do robô. Use --case retry para provocar uma derrota e comparar os dois saltos após o reinício. O teste --case mecha verifica a transição até a entrada efetiva em Tunnel01. O trecho de rolagem sem controle depois da entrada fica fora da verificação.
+
+### Movimento e ataques na primeira arena
+
+CortexBattle.h e coop_link.h usam datagramas CBA1 de 764 bytes, autenticados e vinculados aos dois jogadores, à visita e à tentativa. O convidado informa a própria posição e disponibilidade. O anfitrião escolhe o alvo a cada 4,7 segundos, redireciona a mira se alguém cair e envia a posição escolhida. Os comandos de foco e movimento conservam os deslocamentos do roteiro. ArenaFrame replica posição e rotação do chefe e dos objetos da mesma fase, incluindo prancha, mira, bombas já soltas e tiro carregado. A correção fica suspensa na reação a dano e após 600 ms sem mensagem válida. Cada jogo ainda executa os próprios roteiros, então o início das animações, os teleportes e as colisões podem divergir.
+
+O anfitrião registra origem e destino de cada laser no disparo. O pacote contém os seis mais recentes. O convidado usa o comando de disparo do próprio roteiro e pode recuperar uma perda isolada. Em atrasos maiores, descarta tiros antigos para evitar uma rajada acumulada. O pacote não contém referências à memória do jogo. Sem CBA1 válido, o jogo mantém os ataques locais.
+
+Use boss_test.py --case arena para comparar os lasers com movimento e salto por controle simulado. O teste confere os dois alvos, os números dos disparos e as trajetórias registradas pelos dois motores. Uma colisão pode remover o laser antes de registrar a trajetória. Use --case bombs para avançar com golpes alternados e comparar a sequência de bombas. O passo battle em TWIN_HOP aguarda a troca de mensagens da arena antes dos golpes de teste.
+
+Rode link_test.cpp para verificar a soma de golpes simultâneos e a rejeição de pacotes duplicados, antigos, de outra tentativa ou de outro papel. Use boss_test.py --case shared para alternar golpes entre convidado, anfitrião e convidado. Confira as duas sequências de vida 2, 1, 0 e a liberação da vitória. O caso --case finish testa os três acertos pelo anfitrião. Em --case finish-loss o convidado cai antes da vitória. Em --case rescue o anfitrião acompanha um acerto durante os 10 segundos. O comando de teste lethal de TWIN_HOP dispara o contato fatal do personagem durante a simulação.
+
+## Sobrevivência e morte em dupla nos chefes
+
+Com os dois PCs atualizados na mesma arena, um golpe fatal contra o jogador controlado inicia a contagem de 10 segundos. A chamada a InterceptBossHit em characterstate.cpp suspende a morte antes do gasto da vida. Fora das lutas compartilhadas do primeiro Cortex e do Mecha-Bandicoot, o jogo de quem caiu fica parado enquanto o parceiro continua lutando. A queda é indicada apenas na lista da sessão, sem marcador na arena. Se a queda ocorreu longe do chão, o jogo tenta usar a última posição em terra firme. Só a entrada da luta usa o círculo.
+
+BossRescue.h e coop_link.h usam mensagens RSV2 autenticadas por sessão, visita e tentativa. O parceiro vivo confirma o identificador da queda enquanto o outro está no chão, em qualquer posição da arena. O relógio de quem caiu determina o retorno automático aos 10 segundos se a confirmação estiver atualizada. A mesma contagem vale durante a espera pela vitória. Quem volta ganha 2 segundos de proteção e mantém suas vidas. Versões com RSV1 não ativam a sobrevivência.
+
+Se ambos caírem durante a contagem, BossDeathFrame em coop.cpp dispara o contato fatal e a confirmação de morte CBD1 de BossDeaths.h. O roteiro em commandsgame.cpp preserva a última vida nessa tentativa. Cada jogo usa o próprio checkpoint e a própria contagem de vidas. Perder uma máscara sem morrer não inicia a contagem. Fora do combate contra chefes, as mortes continuam individuais.
+
+Rode link_test.cpp para conferir o prazo, a proteção, a rejeição de confirmações antigas e a queda dos dois. Em boss_test.py, use --case rescue para medir o tempo até voltar sem perder vida e --case death para conferir uma tentativa perdida. Use --case rescue-guest para inverter os papéis. Os dois testes simulam a queda de um jogador e um acerto no chefe pelo parceiro. TWIN_COOP_RESCUE_SHOT em modo de teste grava revive.png em cada pasta. Confira o nome vermelho e riscado nas duas telas e o cronômetro vermelho na fonte do Crash centralizado acima do nome apenas para quem continua lutando. Confira também a ausência do ícone de fantasma na arena. SessionFrame lê o tempo restante de BossRescue e SessionOverlay.h mostra os segundos arredondados para cima. A cadência pode variar com os movimentos do chefe. O caso --case outside testa uma morte por Nitro na praia. Nos logs dos PCs, compare os eventos Boss | fantasma, resgate e morte e as contagens de vidas e tentativas.
+
+## Espera pela vitória nos chefes
+
+DamageBossCommand em commandsgame.cpp identifica a passagem de vida positiva para zero. BossDefeated em coop.cpp distingue os roteiros da versão PAL. Os danos das fases intermediárias dos Evil Twins e as rodadas iniciais de Henchmania ficam de fora. Cortex e Mecha-Bandicoot usam roteiros separados, mesmo dentro da mesma arena.
+
+BossFinish.h e coop_link.h trocam mensagens CBF1 autenticadas. A sessão, as duas visitas e a contagem de mortes identificam a tentativa. Antes de prosseguir, cada jogo confirma que o outro venceu o mesmo chefe e recebeu sua vitória. A confirmação continua sendo enviada durante a saída. A espera usa a pausa da entrada. A morte em dupla interrompe a espera e invalida as mensagens da tentativa anterior. Sem sinal por oito segundos, a espera termina. Um parceiro antigo sem CBF1 não ativa a espera de vitória.
+
+Confira os eventos de vitória e liberação nas duas instâncias. A cadência dos testes depende dos quadros da simulação.
+
+## Cortex de cada jogador
+
+O jogo mantém o próprio Cortex em cada PC. Quando Crash está ligado a ele por CharacterLink ou no mesmo veículo (Rollerbrawl ou Humiliskate), o mod captura o segundo modelo antes do desenho local. No arremesso, a ligação termina antes do movimento. A captura continua para a mesma instância pelos estados AttackThrownFromSpin e AttackThrownFromJump. O modelo PAL é o 84, com 50 articulações. A skin selecionada pelo parceiro afeta só o personagem principal.
+
+O pacote adicional usa CompanionMagic, a mesma sessão, assinatura e sequência da pose principal. O receptor monta e interpola a segunda pose separadamente. A posição é relativa à posição do jogador no mesmo envio, para que a prancha não fique para trás. O encerramento é repetido três vezes. A pose expira após 650 ms sem atualização, salvo na pausa confirmada. A troca de área ou sessão limpa a reprodução. Não há segunda simulação de colisões, eventos ou coleta de itens.
+
+Na árvore preparada, execute `python native/coop/cortex_test.py "caminho-do-disco.iso"`. Os casos `--case throw`, `--case board` e `--case idle` usam dois jogos locais isolados. Confira em ambos os logs a captura e o desenho do Cortex na dupla, a saída após o arremesso e a ausência de cópias para um Cortex solto. O teste de prancha inclui a cena inicial de Slip Slide Icecapades.
+
+## Noclip do anfitrião
+
+O quarto item da página inicial alterna o voo. O convidado permanece na lista de skins. A autorização é conferida na escolha, em AdminFrame e na execução de Fly. A sala aberta já permite usar a opção antes da conexão do parceiro.
+
+O controle em pads.cpp lê o analógico esquerdo, pulo e agachamento, além de Espaço e Ctrl. O voo chega a 24 unidades por segundo. W e S seguem a inclinação da visão. O deslocamento lateral permanece horizontal. O mouse usa o movimento relativo sem a aceleração do analógico. O analógico direito também controla a visão. No voo a pé, CharacterAgent::Frame aplica o deslocamento ao jogador local e pula a etapa normal de colisão e gravidade. Durante o chat e o F2 a posição fica fixa. O envio da pose segue pelo protocolo da v20. Não há estado de voo replicado nem permissão de voo para o convidado.
+
+A primeira pessoa usa uma câmera temporária em renderer.cpp, 1,35 unidade acima da posição do jogador. A projeção e o desenho da cena usam a mesma posição. A câmera normal continua independente. O modelo local fica oculto depois da captura da pose e volta ao desligar. A opção de sensibilidade do mouse continua valendo.
+
+Para testar, use a praia, suba, solte os controles e confira se a altura fica estável. Cruze um obstáculo, desça e desligue em espaço livre. Confira a queda e a colisão no chão. Valide a posição recebida no segundo jogo, o acesso do convidado às quatro skins e o estado do modo de caminhada depois de usar Ctrl. Evite descarregar uma área em voo.
 
 ## F2, mouse e skins
 

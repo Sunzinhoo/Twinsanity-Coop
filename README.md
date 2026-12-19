@@ -11,6 +11,16 @@ Mod experimental para jogar Crash Twinsanity em dupla no Windows x64. Cada pesso
 3. Abram `Jogar-Coop.exe` e escolham seus apelidos. Quem criar a sala pode jogar de imediato e copiar o IP para o parceiro. O outro jogador escolhe **Entrar na sala** e informa o IP recebido.
 4. Durante a partida, **T** abre o chat e **F2** abre o menu da sala. Clique para escolher, use a roda do mouse para navegar e o botão direito para voltar.
 
+## Novidades da v21
+
+- A lista na lateral mostra apelido, retrato da skin e vidas. Um som e uma animação sinalizam a entrada do parceiro. Na morte, o nome fica vermelho e riscado até o retorno.
+- Quando os dois entram no círculo, começa a apresentação do chefe. Se alguém cair em combate, o parceiro precisa sobreviver por 10 segundos. O cronômetro aparece sobre o nome de quem caiu.
+- A primeira luta contra Cortex e o Mecha-Bandicoot têm dano compartilhado e ataques sincronizados. Os demais chefes mantêm barras separadas. Os impactos continuam locais e podem variar com a latência.
+- O Cortex que acompanha o outro Crash aparece também nos arremessos e na prancha.
+- O anfitrião pode ativar o voo em primeira pessoa pelo F2 enquanto estiver a pé.
+
+O código no ramo principal pode estar à frente da versão assinada. Para jogar em dupla, usem a mesma versão publicada em [Releases](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/latest).
+
 ## Skins e teleporte
 
 Cada jogador escolhe entre **Crash**, **Dr. Cortex**, **Nina** e **Original da fase**. O anfitrião usa **F2 → Escolher skin**. O convidado vai direto à lista. Os dois veem as escolhas. A aparência dura até fechar o jogo ou escolher outra. As habilidades e a colisão continuam sendo as do personagem da fase. Algumas animações especiais usam o modelo original.

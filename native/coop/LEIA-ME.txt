@@ -1,5 +1,128 @@
-CRASH TWINSANITY  |  COOP ONLINE  |  PROTÓTIPO 20 • ANIMAÇÕES DAS SKINS
+CRASH TWINSANITY  |  COOP ONLINE  |  V21 • CHEFES EM DUPLA
 Windows x64 • port 1.4.1 • dois jogadores • OpenGL
+
+ATUALIZAÇÃO AUTOMÁTICA
+
+Nos dois PCs, fechem o jogo e abram Jogar-Coop.exe. A partir da v18,
+o launcher instala a versão assinada do GitHub se a atualização ao
+abrir estiver ativa. Deixem a janela aberta até a verificação terminar.
+Se necessário, usem a engrenagem e escolham "Verificar agora".
+Antes de abrir a sala, confiram se os dois launchers mostram Coop v21.
+
+JOGADORES DA SESSÃO
+
+Quando o parceiro entra na sessão, o apelido desliza pela esquerda
+e toca um aviso sonoro. O som toca uma vez por conexão. O contador
+de vidas e o retrato aparecem junto com o apelido.
+Os retratos animados dão um salto na entrada e na troca de skin.
+O ícone treme na morte e fica translúcido durante o resgate.
+
+A lista na lateral esquerda mostra o anfitrião em dourado e o convidado
+em azul. O apelido e as vidas de reserva ficam ao lado do retrato, sem
+fundo. Quando alguém morre, o apelido fica vermelho e riscado até a
+volta do jogador, sem legenda nem horário. O cronômetro só aparece
+durante o resgate em lutas contra chefes.
+
+Mude a skin pelo F2 para trocar o ícone. Na opção Original da fase,
+o retrato acompanha o personagem. A lista fica oculta ao digitar no chat
+e enquanto o F2 estiver aberto. Atualizem os dois PCs para compartilhar
+as vidas e o estado do jogador. Dois traços indicam que a contagem ainda
+não chegou.
+
+INÍCIO DAS LUTAS CONTRA CHEFES
+
+Atualizem os dois PCs. Na entrada do chefe, procurem o círculo luminoso
+no chão. Ele fica rosa quando você está fora e verde quando está dentro.
+A placa no alto da tela mostra quantos jogadores estão no círculo.
+
+Enquanto esperam, vocês podem andar, pular ou sair da área marcada.
+Se alguém sair, deixa de contar. Fiquem juntos no círculo por um instante
+para iniciar a cena. O chat continua disponível com T.
+
+Cada jogador pode assistir ou pular a cena. Quem pular primeiro espera
+pelo outro antes do combate. Em uma entrada direta, sem apresentação,
+a espera ocorre antes do primeiro golpe.
+
+Se a conexão cair, o jogo segue sozinho após 8 segundos sem sinal.
+Se o parceiro já estava sem sinal na chegada, o jogo dá 8 segundos
+para reconectar. Em modo solo, a partida segue normalmente.
+
+PRIMEIRA LUTA CONTRA CORTEX • VIDA COMPARTILHADA
+
+Com esta atualização nos dois PCs, os golpes dos dois jogadores contam
+na mesma barra. Três acertos válidos no total vencem o primeiro Cortex.
+O jogo pode esperar o fim de uma reação para aplicar o próximo golpe.
+
+Quem cair pode acompanhar a luta por 10 segundos.
+Se a dupla vencer nesse intervalo, os dois seguem juntos sem gastar vida.
+
+O Cortex alterna a mira entre os dois jogadores a cada 4,7 segundos
+enquanto ambos estão de pé. Quando um cai, ele mira no sobrevivente.
+O jogo do anfitrião envia a posição do chefe, a mira, os disparos
+de laser e a posição das bombas e dos tiros carregados.
+
+Cada PC verifica se seu personagem foi atingido. Pode haver diferenças
+breves nos impactos, nas reações a golpes e nos teleportes, principalmente
+com atraso na rede.
+
+MECHA-BANDICOOT
+
+Os golpes dos dois jogadores contam na barra do robô. O jogo compartilha
+o dano da serra, dos foguetes e do corpo. O parceiro pode acompanhar o
+combate enquanto aguarda o resgate. Os demais chefes mantêm barras
+separadas.
+
+Com esta atualização nos dois PCs, o anfitrião define a posição, a rotação
+e a mira do robô. Os dois jogos coordenam os saltos, as rajadas de mísseis,
+a serra e o tiro carregado. Se um jogador cair, o robô mira em quem ficou
+de pé. Após uma derrota da dupla, o primeiro salto pode esperar alguns
+segundos até o parceiro voltar ao combate.
+
+Cada PC resolve as colisões e os tiros rebatidos. Com atraso na conexão,
+a animação e o instante do impacto podem variar. Se faltarem mensagens,
+o jogo volta a calcular os movimentos localmente.
+
+Na arena do Cortex e do robô, a dupla fica protegida de golpes depois
+da vitória até começar a próxima luta ou sair da arena. Se alguém pausar
+antes da apresentação, os dois ainda precisam entrar no círculo ao voltar.
+
+VITÓRIA EM DUPLA
+
+Nas lutas com barras separadas, quem vence primeiro espera o
+parceiro vencer a mesma luta. O aviso aparece no canto da tela. Quem
+ainda está lutando pode continuar normalmente. Quando os dois vencerem,
+cada jogo segue automaticamente. Se o parceiro cair durante essa espera,
+ele também volta automaticamente após 10 segundos.
+
+O Cortex e o Mecha-Bandicoot têm esperas separadas. A espera de vitória
+precisa desta atualização nos dois PCs. Em caso de desconexão, o jogo
+segue sozinho após 8 segundos sem sinal.
+
+SOBREVIVÊNCIA NOS CHEFES
+
+Usem esta atualização nos dois PCs. Se você cair, seu parceiro precisa
+sobreviver por 10 segundos em qualquer lugar da arena. Quando a contagem
+zera, você volta automaticamente com 2 segundos de proteção. Ninguém
+perde vida. O círculo só aparece na entrada.
+
+Durante a contagem, o apelido de quem caiu fica vermelho e riscado.
+Só quem continua lutando vê o cronômetro vermelho na fonte do Crash,
+centralizado acima desse apelido. A arena fica sem marcador de resgate.
+
+Se os dois caírem antes de acabar a contagem, cada um volta ao próprio
+checkpoint. Quem tiver mais de uma vida perde uma. A última vida fica
+protegida para evitar que só um jogador receba Game Over.
+
+Perder uma máscara sem morrer não afeta o parceiro. Fora dessas lutas,
+as mortes continuam individuais.
+
+CORTEX DA DUPLA
+
+Cada jogador vê o Cortex que acompanha o outro Crash, inclusive no
+arremesso e na prancha. O Cortex do parceiro recebe a mesma cor azul
+do parceiro. A escolha de skin é independente. Cada PC mantém a física
+e o progresso da própria dupla. Um Cortex solto no cenário não é copiado.
+Os dois PCs precisam desta atualização para ver a dupla nos dois sentidos.
 
 ATUALIZAÇÃO DOS PROTÓTIPOS 03 A 17
 
@@ -22,6 +145,20 @@ continua disponível. Os dois jogadores devem usar a mesma versão.
 
 Projeto e downloads em https://github.com/Sunzinhoo/Twinsanity-Coop
 
+NOCLIP DO ANFITRIÃO
+
+Crie uma sala e, a pé, abra o F2. Selecione "Noclip: desligado"
+para voar em primeira pessoa. Mova o mouse ou o analógico direito
+para olhar. Use W e S para seguir a direção do olhar ou recuar,
+A e D para mover de lado. No controle, use o analógico esquerdo.
+Espaço ou pulo sobe. Ctrl ou agachamento desce. Solte para pairar.
+O voo chega a 24 unidades por segundo. A sensibilidade do mouse
+segue o ajuste do jogo. F2 libera o cursor e fecha o menu se aberto.
+O voo para enquanto o F2 ou o chat estiver aberto. O convidado
+continua com o seletor de skins e a física normal.
+Para voltar à física normal, selecione "Noclip: ligado" pelo F2.
+Desligue em espaço livre, perto do chão. Evite sair da área carregada.
+
 MENU F2 E SKINS
 
 Pressione F2 durante a partida, fora da pausa e do chat. O menu aparece
@@ -40,7 +177,7 @@ fechar o jogo ou escolher outra, inclusive ao mudar de fase.
 A skin muda só a aparência. Os golpes, a colisão e as habilidades
 continuam os do personagem da fase. Algumas animações especiais podem
 usar o modelo original. Os modelos vêm do disco PAL de cada jogador.
-Na v20, as skins acompanham o movimento do quadril e dos pés nas
+Desde a v20, as skins acompanham o movimento do quadril e dos pés nas
 passadas, nos pulos e nas aterrissagens. O giro usa o ângulo do ataque
 do jogo, com uma transição para a próxima animação.
 
@@ -104,7 +241,7 @@ COMO JOGAR
    abrir ou entrar na sala. Para mudar, edite o campo na próxima partida.
 
    Apenas o outro jogador vê seu nickname acima do seu personagem.
-   Na sua tela, só aparece o nome dele. Use um apelido que você aceite
+   A lista lateral mostra os dois nomes. Use um apelido que você aceite
    compartilhar com a pessoa que entrar na sala.
 
    Quem cria a sala
@@ -207,8 +344,9 @@ facial do parceiro fica neutra. O parceiro não tem colisão.
 Frutas Wumpa coletadas por um jogador dão bônus ao outro. As frutas do
 cenário continuam independentes, então os dois podem pegar a mesma fruta.
 Pausas, mudança de trecho ou queda da conexão podem interromper o bônus.
-Inimigos, chefes, vidas, mortes, checkpoints, cenas e progresso são
-locais. Esta versão ainda não permite dividir a campanha em um único mundo.
+A dupla sincroniza a entrada, o retorno, a morte e a vitória nas lutas contra chefes.
+A contagem de vidas de cada jogador, os checkpoints, as cenas
+e o progresso ficam em cada PC.
 
 SE ALGO NÃO FUNCIONAR
 
