@@ -11,7 +11,11 @@ Mod experimental para jogar Crash Twinsanity em dupla no Windows x64. Cada pesso
 3. Abram `Jogar-Coop.exe` e escolham seus apelidos. Quem criar a sala pode jogar de imediato e copiar o IP para o parceiro. O outro jogador escolhe **Entrar na sala** e informa o IP recebido.
 4. Durante a partida, **T** abre o chat e **F2** abre o menu da sala. Clique para escolher, use a roda do mouse para navegar e o botão direito para voltar.
 
-## Novidades da v23
+## Novidade da v24
+
+Depois de uma conexão bem-sucedida, a aba **Entrar na sala** lembra o IP do anfitrião neste PC. Confira o endereço ou digite outro e clique em **Conectar**. Abrir uma sala ou cancelar uma tentativa mantém o endereço anterior.
+
+## Aviso de queda da v23
 
 Quando o apelido do parceiro fica vermelho e riscado, você ouve um aviso de queda. Quem caiu continua ouvindo os sons normais do jogo. O aviso toca uma vez por queda, inclusive durante o resgate de 10 segundos.
 
@@ -41,7 +45,7 @@ A sincronização é experimental. O progresso da campanha é individual e algum
 
 ## Atualizações
 
-Quem já usa as versões 03 a 17 deve instalar uma vez o arquivo [Atualizacao-Coop-23.zip](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/download/v23/Atualizacao-Coop-23.zip) com o jogo e o launcher fechados. Extraia os três arquivos dentro de `CoopOnline` e mantenha a pasta `User`.
+Quem já usa as versões 03 a 17 deve instalar uma vez o arquivo [Atualizacao-Coop-24.zip](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/download/v24/Atualizacao-Coop-24.zip) com o jogo e o launcher fechados. Extraia os três arquivos dentro de `CoopOnline` e mantenha a pasta `User`.
 
 A partir da v18, o launcher consulta o GitHub Releases ao abrir. Aguarde o reinício automático se houver uma versão nova. Se começar a usar o launcher durante a consulta, a instalação fica para a próxima abertura. Use a engrenagem para mudar essa preferência ou **Verificar agora**. Sem internet, a versão instalada continua disponível.
 

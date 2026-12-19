@@ -20,6 +20,10 @@ O launcher usa WPF e o compilador do .NET Framework do Windows. O XAML e a arte 
 
 Ao abrir a sala, o launcher escuta em TCP 52568 na rede escolhida e inicia o jogo do anfitrião imediatamente. A primeira conexão que concluir a troca de chaves ocupa a segunda vaga. Não há senha nem autorização manual. Usem uma rede de confiança. Pairing.cs negocia uma chave efêmera com ECDH P-256. O parceiro recebe a chave pelo ambiente do processo filho. Para o anfitrião, HostRoom.cs e coop.cpp usam um mapeamento local do Windows, exclusivo dessa execução, que permite entregar o IPv4 e a chave ao jogo que já está rodando. O launcher mantém o mapeamento até o jogo ler os dados, mesmo quando o parceiro entra antes do primeiro quadro.
 
+## Último IP da sala
+
+O launcher guarda o IPv4 em User/last-host.txt quando o convidado conclui a conexão. Ao reabrir, preenche o campo da aba Entrar na sala, mantendo a validação da rede e do Radmin ao conectar. O anfitrião não grava o IP do convidado. Uma tentativa cancelada ou com erro preserva o último IP válido. Para esquecer o endereço, feche o launcher e remova User/last-host.txt.
+
 ## Inicialização
 
 Na engrenagem, a opção "Pular introdução" salva 1 ou 0 em `User/skip-intro.txt`. O padrão é desligado. O launcher passa `CTCOOP_SKIP_INTRO=1` apenas ao seu próprio processo do jogo. Em `quickstart.cpp`, a opção mantém a inicialização de recursos, troca o destino dos logotipos pelo carregamento do título e abre o menu principal uma única vez. O modo de teste `--quick` continua iniciando uma partida por conta própria.

@@ -2,7 +2,12 @@
 
 Converse em português brasileiro. Ao retomar, identifique se está na distribuição jogável (Jogar-Coop.exe e LEIA-ME.txt), no repositório do mod (prepare.ps1 e coop.patch) ou na árvore preparada do port (native/WINDOWS.md). Confira as alterações locais antes de atualizar arquivos. Não presuma que os dois PCs estão sincronizados.
 
-## Ponto de retomada da v23
+## Ponto de retomada da v24
+
+- O launcher grava o último IPv4 de uma conexão bem-sucedida como convidado em User/last-host.txt. O campo continua editável e a conexão exige um clique. O arquivo é local e não deve entrar na distribuição.
+- LauncherCheck testa o preenchimento para LAN e Radmin, a troca de abas, a criação de sala e o tratamento de preferências inválidas ou sem permissão de escrita. O executável do jogo é idêntico ao da v23.
+
+## Histórico da v23
 
 - A v23 usa SessionHud::PartnerFell apenas ao desenhar a lista. O som acompanha a mudança do apelido remoto para vermelho e riscado. A primeira leitura é silenciosa. Dados ausentes não contam como retorno. A morte e o resgate usam o mesmo aviso.
 - SessionSounds.h substitui JoinSound.h e mistura os dois efeitos de forma independente. Death.s16le é o WAV fornecido em PCM de 48 kHz, mono, sem metadados. O aviso usa 55% do volume de efeitos. O protocolo de rede é o da v22.

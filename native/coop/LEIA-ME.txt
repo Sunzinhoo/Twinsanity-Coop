@@ -1,4 +1,4 @@
-CRASH TWINSANITY  |  COOP ONLINE  |  V23 • AVISO DE QUEDA DO PARCEIRO
+CRASH TWINSANITY  |  COOP ONLINE  |  V24 • ÚLTIMO IP DA SALA
 Windows x64 • port 1.4.1 • dois jogadores • OpenGL
 
 ATUALIZAÇÃO AUTOMÁTICA
@@ -7,7 +7,7 @@ Nos dois PCs, fechem o jogo e abram Jogar-Coop.exe. A partir da v18,
 o launcher instala a versão assinada do GitHub se a atualização ao
 abrir estiver ativa. Deixem a janela aberta até a verificação terminar.
 Se necessário, usem a engrenagem e escolham "Verificar agora".
-Antes de abrir a sala, confiram se os dois launchers mostram Coop v23.
+Antes de abrir a sala, confiram se os dois launchers mostram Coop v24.
 
 JOGADORES DA SESSÃO
 
@@ -261,6 +261,8 @@ COMO JOGAR
 
    Quem entra na sala
    • Selecione "Entrar na sala". Cole somente o IPv4 de quem abriu a sala.
+   • O launcher lembra neste PC o último IP com conexão bem-sucedida.
+     Na próxima vez, confira o IP ou digite outro para trocar de sala.
    • Clique em "Conectar". O launcher seleciona a rede e abre o jogo
      automaticamente. Não é necessário enviar seu IP de volta.
 

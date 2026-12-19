@@ -171,7 +171,7 @@ sealed partial class Launcher
         try
         {
             var app=new Application();
-            var ui=new Launcher(Path.GetFullPath("../CoopOnline"));
+            var ui=new Launcher(Path.GetFullPath("build/launcher-test-"+Guid.NewGuid().ToString("N")));
             ui.nickname.Text="";
             Check(ui.DisplayName=="Jogador 1" && Nickname.Valid("João_7") && Nickname.Valid("0123456789ABCDEF")
                   && !Nickname.Valid("0123456789ABCDEFG") && !Nickname.Valid("?!") && !Nickname.Valid("x\ny"),"nickname limits");
@@ -202,6 +202,28 @@ sealed partial class Launcher
             Check(!new Launcher(scratch).skipIntro && reopened.nickname.Text=="João_7","restore standard startup");
             Console.WriteLine("PASS: settings dialog, cancel, save, reopen and disable skip intro");
             Console.WriteLine("PASS: nickname limits and persistence");
+            named.Switch(true);
+            named.RememberHost("26.12.34.56");
+            var recent=new Launcher(scratch);
+            recent.Switch(true);
+            Check(recent.peer.Text=="26.12.34.56" && recent.Label("PeerHint").Visibility==Visibility.Collapsed,
+                  "Radmin address restored without requiring an active adapter");
+            recent.peer.Text="10.0.0.8";
+            recent.Switch(false);
+            recent.RememberHost("10.0.0.9");
+            recent.Switch(true);
+            Check(recent.peer.Text=="10.0.0.8" && new Launcher(scratch).peer.Text=="26.12.34.56",
+                  "editing, switching tabs and hosting cannot replace the saved host");
+            recent.RememberHost("10.0.0.8");
+            recent.RememberHost("127.0.0.1");
+            recent.RememberHost("invalid");
+            Check(new Launcher(scratch).peer.Text=="10.0.0.8","last successful LAN address");
+            File.WriteAllText(recent.LastHostPath,"not an address");
+            Check(new Launcher(scratch).peer.Text=="","ignore corrupt preference");
+            File.Delete(recent.LastHostPath);
+            Directory.CreateDirectory(recent.LastHostPath);
+            recent.RememberHost("10.0.0.9");
+            Console.WriteLine("PASS: last join IP, Radmin, LAN, host isolation and unavailable preference");
             var address=new Address{IP="10.0.0.5", Name="Wi-Fi"};
             var vpn=new Address{IP="26.12.34.56",Name="Radmin VPN",Radmin=true};
             ui.network.ItemsSource=new[]{address,vpn};

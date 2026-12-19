@@ -132,6 +132,16 @@ sealed partial class Launcher
             Label("PeerHint").Visibility=peer.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;
             if(pairing==null) Hint();
         };
+        try
+        {
+            if(File.Exists(LastHostPath))
+            {
+                string saved=File.ReadAllText(LastHostPath).Trim();
+                if(HostIP(saved)) peer.Text=saved;
+            }
+        }
+        catch(IOException) {}
+        catch(UnauthorizedAccessException) {}
         timer.Tick+=delegate{Advance();};
         window.Closed+=delegate{Stop();};
         network.SelectionChanged+=delegate{if(pairing==null) Hint();};
@@ -151,6 +161,25 @@ sealed partial class Launcher
         };
         Refresh();
         Switch(false);
+    }
+
+    string LastHostPath { get { return Path.Combine(folder,"User","last-host.txt"); } }
+    static bool HostIP(string ip)
+    {
+        return GoodIP(ip) && !ip.StartsWith("127.",StringComparison.Ordinal);
+    }
+    void RememberHost(string ip)
+    {
+        // Only a successful join updates this local preference. A write
+        // failure must not interrupt an already established connection.
+        if(!joining || !HostIP(ip)) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(LastHostPath));
+            File.WriteAllText(LastHostPath,ip);
+        }
+        catch(IOException) {}
+        catch(UnauthorizedAccessException) {}
     }
 
     string NickPath { get { return Path.Combine(folder,"User","nickname.txt"); } }
@@ -257,7 +286,7 @@ sealed partial class Launcher
             b.Foreground=active?Brushes.White:Muted;
         }
         Hint();
-        if(enter) peer.Focus();
+        if(enter) { peer.Focus(); peer.SelectAll(); }
     }
     void CopyIP()
     {
@@ -296,7 +325,7 @@ sealed partial class Launcher
             return local!=null;
         }
         string ip=peer.Text.Trim();
-        if(!GoodIP(ip) || ip.StartsWith("127.")) { Note("Digite o IPv4 do anfitrião na rede local ou VPN.",Error); return false; }
+        if(!HostIP(ip)) { Note("Digite o IPv4 do anfitrião na rede local ou VPN.",Error); return false; }
         var addresses=network.Items.Cast<Address>();
         if(addresses.Any(a=>a.IP==ip)) { Note("Esse IP é seu. Informe o IP do anfitrião.",Error); return false; }
         if(RadminIP(ip))
@@ -438,6 +467,7 @@ sealed partial class Launcher
                 else
                 {
                     var start=GameSettings(pairing.Remote,pairing.SessionKey,local);
+                    RememberHost(pairing.Remote);
                     Stop(); Hint(); Play(start);
                 }
             }
