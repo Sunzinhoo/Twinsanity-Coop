@@ -47,48 +47,45 @@ inline float SessionName(NativeUi::OverlayFrame& f,const std::string& name,float
     return draw(true);
 }
 
-// Animate just the portrait. Keep text and counters on fixed baselines.
-struct PortraitMotion
+// Keep the lives and rescue clock steady while the name reacts to a hit.
+struct PortraitMotion : RowMotion
 {
-    uint32_t icon=0, status=0, joined=0;
-    uint64_t since=0;
-
-    void Draw(NativeUi::OverlayFrame& f,const SessionInfo::State& s,float y,bool host,uint64_t now)
+    void Draw(NativeUi::OverlayFrame& f,const SessionInfo::State& s,float y,bool host,uint64_t now,bool paired)
     {
         using namespace NativeUi;
-        if (icon!=s.icon || status!=s.status || joined!=s.joined)
-        {
-            icon=s.icon;
-            status=s.status;
-            joined=s.joined;
-            since=now;
-        }
-        bool dead=status==SessionInfo::Dead, ghost=status==SessionInfo::Ghost;
-        float phase=float(now%2400)*(6.2831853f/2400.f)+(host ? 0.f : 2.1f);
+        float phase=float(now%1650)*(6.2831853f/1650.f);
         float wave=std::sin(phase);
-        float t=std::min(1.f,float(now-since)/440.f);
-        float lift=4.f*t*(1.f-t);
-        float x=24.f, size=1.f, alpha=1.f;
-        if (dead)
+        float sway=std::cos(phase+(host ? 0.f : 1.3f));
+        float x=22.f, size=1.f, alpha=1.f;
+        if (down)
         {
-            x+=std::sin(t*18.85f)*3.f*(1.f-t);
-            y+=3.f*t;
-            size-=.10f*t;
-            alpha-=.26f*t;
-        }
-        else if (ghost)
-        {
-            y-=2.f+3.f*wave;
-            alpha=.62f+.18f*wave;
+            x+=6.f*impact;
+            size=.89f+.09f*impact;
+            if (s.status==SessionInfo::Ghost)
+            {
+                y-=4.5f*wave;
+                x+=2.2f*sway;
+                alpha=.65f+.16f*wave;
+            }
+            else
+            {
+                y+=3.f+2.f*impact;
+                alpha=.76f;
+            }
         }
         else
         {
-            y-=1.6f*wave+4.f*lift;
-            size+=.023f*wave+.08f*lift;
+            x+=3.1f*sway;
+            y-=5.f*wave+8.f*hop;
+            size+=.052f*wave+.105f*hop;
         }
         auto face=icon==2 ? OverlayImage::CortexFace : icon==3 ? OverlayImage::NinaFace : OverlayImage::CrashFace;
-        float w=(icon==2 ? 67.f : icon==3 ? 51.f : 56.f)*size;
+        float w=std::min(65.f,(icon==2 ? 61.f : icon==3 ? 51.f : 56.f)*size);
         float h=w*(icon==2 ? 182.f/257 : icon==3 ? 180.f/192 : 155.f/175);
+        // Leave space for both portraits during a jump, even with Cortex.
+        if (paired && h>46.f) { w*=46.f/h; h=46.f; }
+        x=std::clamp(x,w*.5f-13.f,53.f-w*.5f);
+        if (paired) y=host ? std::min(y,359.f-h*.5f) : std::max(y,361.f+h*.5f);
         f.Image(face,x-w/2,y-h/2,w,h,alpha);
     }
 };
@@ -115,7 +112,9 @@ inline void DrawSession(NativeUi::OverlayFrame& f,int width,int height)
         bool down=timing || s.status==SessionInfo::Ghost || s.status==SessionInfo::Dead;
         u32 gold=host ? 0xffcd32 : 0x75efff;
         u32 accent=down ? 0xff4542 : gold;
-        portraits[host ? 0 : 1].Draw(f,s,y,host,chat.now);
+        auto& motion=portraits[host ? 0 : 1];
+        motion.Update(s,down,chat.now);
+        motion.Draw(f,s,y,host,chat.now,hud.paired);
         TextStyle title;
         title.font=OverlayFont::Session;
         title.size=22;
@@ -124,16 +123,17 @@ inline void DrawSession(NativeUi::OverlayFrame& f,int width,int height)
         title.outlineColour=Hex(0x270d15);
         title.dropY=1.7f;
         title.dropColour=Hex(0x12091b,.8f);
-        float nameWidth=SessionName(f,person.name,53,y-1,title,119+extra);
-        if (down)
+        float nx=53.f+motion.nameX, ny=y-1.f+motion.nameY;
+        float nameWidth=SessionName(f,person.name,nx,ny,title,119+extra);
+        if (motion.strike>0.f)
         {
             // Strike through the measured glyph runs, including accents.
             BoxStyle strike;
             strike.radius=2.f;
             strike.fill=Hex(0x350c19);
-            f.Box(50,y-3,nameWidth+6,4,strike);
+            f.Box(nx-3,ny-2,(nameWidth+6)*motion.strike,4,strike);
             strike.fill=Hex(0xff6556);
-            f.Box(51,y-2,nameWidth+4,2,strike);
+            f.Box(nx-2,ny-1,(nameWidth+4)*motion.strike,2,strike);
         }
         title.colour=Hex(0xfff6ce);
         title.size=21;

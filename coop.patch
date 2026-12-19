@@ -10,6 +10,21 @@ index 027b09f..f2ed6c9 100644
      # The program's icon (native/icon/AppIcon.ico, 16 to 256 pixels, drawn by native/tools/draw_icon.py) and its version
      # information, as resources (SDL's window takes icon 1 too)
      set(TWIN_ICON ${CMAKE_CURRENT_SOURCE_DIR}/icon/AppIcon.ico)
+diff --git a/native/tools/data_types.py b/native/tools/data_types.py
+index 7a36e33..9bd04de 100644
+--- a/native/tools/data_types.py
++++ b/native/tools/data_types.py
+@@ -9,7 +9,9 @@ from pathlib import Path
+ HERE = Path(__file__).resolve().parents[2]
+ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ import host  # noqa: E402
+-FLAGS = ["-std=gnu++2c", "-fsyntax-only", "-DTWIN_NATIVE", "-Inative/include", "-Iinclude", "-fno-exceptions", "-fno-rtti",
++# Raw media bytes have no retail symbols. Dumping every byte as a separate
++# AST node is extremely costly for Clang's #embed source locations.
++FLAGS = ["-DTWIN_SYMBOL_SCAN", "-std=gnu++2c", "-fsyntax-only", "-DTWIN_NATIVE", "-Inative/include", "-Iinclude", "-fno-exceptions", "-fno-rtti",
+          "-Wno-everything", "-Xclang", "-ast-dump"] + host.host_includes() + host.native_flags()
+ DECL = re.compile(r"^[\s|`-]*(VarDecl|FunctionDecl|CXXMethodDecl)\s+0x[0-9a-f]+\s.*?\s(\w+)\s'([^']*)'(?::'([^']*)')?")
+ # Some clang builds (Debian's 21.1) print IsLiteralLabel after the label
 diff --git a/native/tools/make_stubs.py b/native/tools/make_stubs.py
 index 0e82718..582ebd6 100644
 --- a/native/tools/make_stubs.py
@@ -614,6 +629,58 @@ index 42089c4..990a0ab 100644
              RotateAndTranslate(place);
              auto* lens = static_cast<CameraLensNode*>(GetGameNode(&camera->nodes, NodeCameraLens));
              g_RenderView = renderer->view;
+diff --git a/src/platform/native/audio/audio.cpp b/src/platform/native/audio/audio.cpp
+index 582ab0a..55e7980 100644
+--- a/src/platform/native/audio/audio.cpp
++++ b/src/platform/native/audio/audio.cpp
+@@ -15,6 +15,9 @@
+ #include "streams.h"
+ #include "volumes.h"
+ #include "wav.h"
++#ifdef _WIN32
++#include "../../../../native/coop/JoinSound.h"
++#endif
+ 
+ #include "../../ps2/multistream/multistream.h"
+ #include "game/controllers.h"
+@@ -75,13 +78,16 @@ struct Outstanding
+ };
+ Outstanding g_Outstanding;
+ 
+-void Play(const std::vector<s16>& samples)
++void Play(std::vector<s16>& samples)
+ {
+     if (samples.empty())
+     {
+         return;
+     }
+ 
++#ifdef _WIN32
++    Coop::joinSound.Mix(samples.data(),samples.size());
++#endif
+     if (g_Stream != nullptr)
+     {
+         SDL_PutAudioStreamData(g_Stream, samples.data(), static_cast<int>(samples.size() * sizeof(s16)));
+@@ -541,6 +547,9 @@ void Classify(const u16* batch)
+ 
+ void NativeAudioSetVolumes(float music, float effects, float voice)
+ {
++#ifdef _WIN32
++    Coop::joinSound.gain=effects;
++#endif
+     g_Volumes[static_cast<int>(Kind::Music)] = music;
+     g_Volumes[static_cast<int>(Kind::Effect)] = effects;
+     g_Volumes[static_cast<int>(Kind::Voice)] = voice;
+@@ -555,6 +564,9 @@ void NativeAudioSetVolumes(float music, float effects, float voice)
+ 
+ void NativeAudioSetMuted(bool muted)
+ {
++#ifdef _WIN32
++    Coop::joinSound.muted=muted;
++#endif
+     Spu2::SetMuted(muted);
+ }
+ 
 diff --git a/src/platform/native/levelrecipes.cpp b/src/platform/native/levelrecipes.cpp
 index 321230d..f957a62 100644
 --- a/src/platform/native/levelrecipes.cpp
@@ -1114,7 +1181,7 @@ index e47e120..9c1311f 100644
          {
              break;
 diff --git a/src/platform/native/ui/overlay.cpp b/src/platform/native/ui/overlay.cpp
-index 7778431..326a904 100644
+index 7778431..8a84998 100644
 --- a/src/platform/native/ui/overlay.cpp
 +++ b/src/platform/native/ui/overlay.cpp
 @@ -2,6 +2,14 @@
@@ -1132,7 +1199,7 @@ index 7778431..326a904 100644
  
  #include "native.h"
  
-@@ -73,6 +81,16 @@ void LoadFonts()
+@@ -73,6 +81,20 @@ void LoadFonts()
      {
          FontFile& font = g_Fonts[face];
          std::string used;
@@ -1140,7 +1207,11 @@ index 7778431..326a904 100644
 +        if (face == static_cast<u32>(OverlayFont::Session))
 +        {
 +            static constexpr unsigned char bytes[] = {
++#ifdef TWIN_SYMBOL_SCAN
++0,0
++#else
 +#embed "../../../../native/coop/SessionArt/NTranced.otf"
++#endif
 +            };
 +            font.data.assign(bytes, bytes + sizeof bytes);
 +            used = "NTranced.otf";
@@ -1149,7 +1220,7 @@ index 7778431..326a904 100644
          for (const std::string& folder : folders)
          {
              for (const std::string& name : names[face])
-@@ -322,8 +340,92 @@ OverlayFrame& RecordingFrame()
+@@ -322,8 +344,92 @@ OverlayFrame& RecordingFrame()
      return g_Frame;
  }
  
@@ -1294,7 +1365,7 @@ index 2bc079f..dac601b 100644
  
  const stbtt_fontinfo* OverlayFontInfo(OverlayFont face);
 diff --git a/src/platform/native/ui/overlayrender.cpp b/src/platform/native/ui/overlayrender.cpp
-index 07768a3..a1c48f8 100644
+index 07768a3..dadd1ea 100644
 --- a/src/platform/native/ui/overlayrender.cpp
 +++ b/src/platform/native/ui/overlayrender.cpp
 @@ -5,6 +5,7 @@
@@ -1348,7 +1419,7 @@ index 07768a3..a1c48f8 100644
      else if (mode == 5)
      {
          // A PlayStation face button: a dark round button, its shape in its colour (radius: 0 cross, 1 circle, 2 square, 3 triangle)
-@@ -545,6 +568,38 @@ void DrawBoxCommand(Renderer& r, const OverlayFrame::Command& command)
+@@ -545,6 +568,50 @@ void DrawBoxCommand(Renderer& r, const OverlayFrame::Command& command)
      DrawBox(r, x, y, w, h, radius, s.fill, s.fillBottom, s.border * r.scale, s.borderColour, 0.0f);
  }
  
@@ -1358,13 +1429,25 @@ index 07768a3..a1c48f8 100644
 +static bool Portrait(OverlayImage image, std::vector<u32>& pixels, s32& width, s32& height)
 +{
 +    static constexpr unsigned char crash[] = {
++#ifdef TWIN_SYMBOL_SCAN
++0,0
++#else
 +#embed "../../../../native/coop/SessionArt/Crash.png"
++#endif
 +    };
 +    static constexpr unsigned char cortex[] = {
++#ifdef TWIN_SYMBOL_SCAN
++0,0
++#else
 +#embed "../../../../native/coop/SessionArt/Cortex.png"
++#endif
 +    };
 +    static constexpr unsigned char nina[] = {
++#ifdef TWIN_SYMBOL_SCAN
++0,0
++#else
 +#embed "../../../../native/coop/SessionArt/Nina.png"
++#endif
 +    };
 +    SDL_IOStream* source = image == OverlayImage::CortexFace ? SDL_IOFromConstMem(cortex,sizeof cortex) :
 +                           image == OverlayImage::NinaFace ? SDL_IOFromConstMem(nina,sizeof nina) :
@@ -1387,7 +1470,7 @@ index 07768a3..a1c48f8 100644
  u32 ImageTexture(Renderer& r, OverlayImage image)
  {
      u32 index = static_cast<u32>(image);
-@@ -557,7 +612,17 @@ u32 ImageTexture(Renderer& r, OverlayImage image)
+@@ -557,7 +624,17 @@ u32 ImageTexture(Renderer& r, OverlayImage image)
      std::vector<u32> pixels;
      s32 width = 0;
      s32 height = 0;
@@ -1406,7 +1489,7 @@ index 07768a3..a1c48f8 100644
      {
          return 0;
      }
-@@ -591,6 +656,52 @@ void DrawImage(Renderer& r, const OverlayFrame::Command& command)
+@@ -591,6 +668,52 @@ void DrawImage(Renderer& r, const OverlayFrame::Command& command)
      DrawQuads(r, quad);
  }
  
@@ -1459,7 +1542,7 @@ index 07768a3..a1c48f8 100644
  // A frame's commands drawn by a backend's recording on its bound framebuffer, of a size
  void DrawFrame(Renderer& r, Hw::Gpu& gpu, const std::vector<OverlayFrame::Command>& commands, int pixelWidth, int pixelHeight)
  {
-@@ -624,6 +735,9 @@ void DrawFrame(Renderer& r, Hw::Gpu& gpu, const std::vector<OverlayFrame::Comman
+@@ -624,6 +747,9 @@ void DrawFrame(Renderer& r, Hw::Gpu& gpu, const std::vector<OverlayFrame::Comman
              DrawQuads(r, quad);
              break;
          }
@@ -1469,7 +1552,7 @@ index 07768a3..a1c48f8 100644
          case CommandKind::Box:
              DrawBoxCommand(r, command);
              break;
-@@ -732,6 +846,24 @@ bool RenderFrameOffscreen(u32 width, u32 height, std::vector<u32>* pixels)
+@@ -732,6 +858,24 @@ bool RenderFrameOffscreen(u32 width, u32 height, std::vector<u32>* pixels)
      gpu.Viewport(0, 0, static_cast<s32>(width), static_cast<s32>(height));
      gpu.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
      gpu.Clear(Hw::ClearColour);

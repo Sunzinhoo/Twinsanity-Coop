@@ -1,5 +1,7 @@
 #pragma once
 #include <cstdint>
+#include <algorithm>
+#include <cmath>
 #include <string>
 
 namespace Coop
@@ -75,4 +77,42 @@ struct SessionHud
     }
 };
 inline SessionHud sessionHud;
+
+// One local timeline per row. A death followed by rescue is a single
+// knockdown, even when the rescue countdown arrives before the HUD packet.
+struct RowMotion
+{
+    uint32_t icon=0,joined=0;
+    uint64_t portraitAt=0,changeAt=0;
+    bool down=false,returned=false;
+    float nameX=0,nameY=0,strike=0,hop=0,impact=0;
+    void Update(const SessionInfo::State& s,bool fallen,uint64_t now)
+    {
+        bool changed=!icon || joined!=s.joined;
+        if (changed || down!=fallen)
+        {
+            returned=!changed && down && !fallen;
+            down=fallen;
+            changeAt=now;
+        }
+        if (changed || icon!=s.icon || (returned && changeAt==now)) portraitAt=now;
+        icon=s.icon;
+        joined=s.joined;
+        float age=float(now-changeAt);
+        float t=std::min(1.f,float(now-portraitAt)/540.f);
+        hop=4.f*t*(1.f-t);
+        nameX=nameY=strike=impact=0;
+        if (down)
+        {
+            float tail=std::max(0.f,1.f-age/480.f);
+            impact=std::sin(age*.051f)*tail*tail;
+            nameX=5.f*impact;
+            nameY=3.f*std::sin(age*.032f)*tail;
+            float sweep=std::clamp((age-75.f)/340.f,0.f,1.f);
+            strike=sweep*sweep*(3.f-2.f*sweep);
+        }
+        else if (returned && age<360.f)
+            nameY=-4.f*std::sin(age*(3.14159265f/360.f));
+    }
+};
 }

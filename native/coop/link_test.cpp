@@ -1,6 +1,7 @@
 // clang++ -std=gnu++2c -static native/coop/link_test.cpp -lws2_32 -lbcrypt -o build/link_test.exe
 #include "../../src/platform/native/coop_link.h"
 #include "Effects.h"
+#include "JoinSound.h"
 #include "Crates.h"
 #include <cassert>
 #include <cstdio>
@@ -233,6 +234,50 @@ static void TestSessionHud()
     assert(!hud.Welcome(42,9000) && hud.Slide(9000)==0);
     assert(hud.Welcome(43,9010) && hud.Slide(9010)<-280);
     std::puts("PASS: welcome animation and sound once per session across pause and reconnect");
+    RowMotion motion;
+    SessionInfo::State portrait{30,0,3,1,SessionInfo::Playing};
+    motion.Update(portrait,false,1500);
+    motion.Update(portrait,true,2000);
+    assert(!motion.strike);
+    motion.Update(portrait,true,2150);
+    assert(motion.nameX && motion.nameY && motion.strike>0 && motion.strike<1);
+    portrait.status=SessionInfo::Ghost;
+    portrait.icon=2;
+    motion.Update(portrait,true,2600);
+    assert(motion.strike==1 && !motion.nameX && !motion.nameY);
+    motion.Update(portrait,false,2800);
+    motion.Update(portrait,false,2980);
+    assert(!motion.strike && motion.nameY<-3 && motion.hop>0);
+    motion.Update(portrait,false,3400);
+    assert(!motion.nameY && !motion.hop);
+    std::puts("PASS: HUD strike, rescue continuity, skin changes and return");
+
+    JoinSound cue;
+    int16_t buffer[512]{};
+    cue.Mix(buffer,512);
+    assert(!cue.cursor);
+    cue.Play();
+    int peak=0;
+    size_t frames=0;
+    do {
+        std::fill_n(buffer,512,0);
+        cue.Mix(buffer,512);
+        for (int i=0;i<512;i+=2) {
+            assert(buffer[i]==buffer[i+1]);
+            peak=std::max(peak,std::abs(int(buffer[i])));
+        }
+        frames+=256;
+    } while(cue.cursor);
+    assert(peak>1000 && frames>=96000 && frames<101000);
+    for (int test=0;test<2;++test) {
+        cue.muted=test==0;
+        cue.gain=test==0 ? 1.f : 0.f;
+        cue.Play();
+        std::fill_n(buffer,512,125);
+        do { cue.Mix(buffer,512); } while(cue.cursor);
+        for (int sample:buffer) assert(sample==125);
+    }
+    std::puts("PASS: join PCM stereo, duration, mute and volume");
     SessionInfo info;
     SessionInfo::State state{200,0,4,1,SessionInfo::Playing};
     assert(!info.Due(0,state,10));

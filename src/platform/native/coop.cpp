@@ -2,6 +2,7 @@
 #include "coop_link.h"
 #include "coop.h"
 #include "../../../native/coop/PartnerTag.h"
+#include "../../../native/coop/JoinSound.h"
 #include "../../../native/coop/BossRingView.h"
 #include "../../../native/coop/AdminMenu.h"
 #include "ui/nativeui.h"
@@ -122,7 +123,7 @@ void OpenReport(bool guest)
                   guest ? L"Parceiro" : L"Host",GetCurrentProcessId());
     report = _wfopen(path, L"wbx");
     if (!report) Native::Log("coop: could not create session log");
-    Record("Coop 20 | %s | %s | %04d-%02d-%02d", guest ? "Parceiro" : "Host",
+    Record("Coop 22 | %s | %s | %04d-%02d-%02d", guest ? "Parceiro" : "Host",
            std::getenv("CTCOOP_RADMIN_IP") ? "Radmin" : "LAN/VPN", t.wYear,t.wMonth,t.wDay);
 }
 
@@ -2043,14 +2044,8 @@ static void SessionFrame(InstanceContext* player,bool playing,bool connected,uin
     if (!connected) return;
     if (!admin.Open() && !chat.editing && hud.Welcome(link.rx.current.h.session,now))
     {
-        // Play a local UI effect once, never a replicated player sound.
-        auto& menu=gc->oleg.sounds;
-        constexpr auto picked=MenuSounds::SoundSelectedOn;
-        auto* cue=menu.sounds[picked];
-        U played=cue && cue->flags.loaded ? PlaySound(.36f,-1.f,cue,menu.groups[picked],0,-1) :
-                                          PlaySoundById(.16f,-1.f,0x10a,0,0,-1);
-        if (TraceBattle()) Native::Log("coop test: welcome sound=%u played=%u",
-            cue && cue->flags.loaded ? unsigned(cue->soundId) : 0x10au,played);
+        joinSound.Play();
+        if (TraceBattle()) Native::Log("coop test: welcome sound queued");
     }
     link.SendHud(mine,now);
     hud.other.name=partnerTag.name;

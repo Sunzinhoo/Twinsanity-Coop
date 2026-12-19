@@ -1,4 +1,4 @@
-CRASH TWINSANITY  |  COOP ONLINE  |  V21 • CHEFES EM DUPLA
+CRASH TWINSANITY  |  COOP ONLINE  |  V22 • RETRATOS E SOM DE ENTRADA
 Windows x64 • port 1.4.1 • dois jogadores • OpenGL
 
 ATUALIZAÇÃO AUTOMÁTICA
@@ -7,15 +7,16 @@ Nos dois PCs, fechem o jogo e abram Jogar-Coop.exe. A partir da v18,
 o launcher instala a versão assinada do GitHub se a atualização ao
 abrir estiver ativa. Deixem a janela aberta até a verificação terminar.
 Se necessário, usem a engrenagem e escolham "Verificar agora".
-Antes de abrir a sala, confiram se os dois launchers mostram Coop v21.
+Antes de abrir a sala, confiram se os dois launchers mostram Coop v22.
 
 JOGADORES DA SESSÃO
 
-Quando o parceiro entra na sessão, o apelido desliza pela esquerda
-e toca um aviso sonoro. O som toca uma vez por conexão. O contador
-de vidas e o retrato aparecem junto com o apelido.
-Os retratos animados dão um salto na entrada e na troca de skin.
-O ícone treme na morte e fica translúcido durante o resgate.
+Quando o parceiro entra, o apelido desliza pela esquerda e o som de
+entrada toca uma vez. O volume acompanha a opção de efeitos sonoros.
+Os retratos balançam enquanto vocês jogam e saltam na entrada e na
+troca de skin. Na queda, o apelido treme e um risco vermelho atravessa
+o nome. O retrato fica translúcido durante o resgate. Quando o jogador
+volta, o apelido dá um pequeno salto e recupera a cor original.
 
 A lista na lateral esquerda mostra o anfitrião em dourado e o convidado
 em azul. O apelido e as vidas de reserva ficam ao lado do retrato, sem

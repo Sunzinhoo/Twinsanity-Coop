@@ -11,7 +11,11 @@ Mod experimental para jogar Crash Twinsanity em dupla no Windows x64. Cada pesso
 3. Abram `Jogar-Coop.exe` e escolham seus apelidos. Quem criar a sala pode jogar de imediato e copiar o IP para o parceiro. O outro jogador escolhe **Entrar na sala** e informa o IP recebido.
 4. Durante a partida, **T** abre o chat e **F2** abre o menu da sala. Clique para escolher, use a roda do mouse para navegar e o botão direito para voltar.
 
-## Novidades da v21
+## Novidades da v22
+
+Os retratos balançam mais e a entrada do parceiro tem um novo som. Quando alguém cai, o apelido treme e um risco vermelho atravessa o nome. Ao voltar, o nome dá um salto e recupera a cor original. O contador de vidas e o relógio de resgate ficam parados.
+
+## Recursos da v21
 
 - A lista na lateral mostra apelido, retrato da skin e vidas. Um som e uma animação sinalizam a entrada do parceiro. Na morte, o nome fica vermelho e riscado até o retorno.
 - Quando os dois entram no círculo, começa a apresentação do chefe. Se alguém cair em combate, o parceiro precisa sobreviver por 10 segundos. O cronômetro aparece sobre o nome de quem caiu.
@@ -33,7 +37,7 @@ A sincronização é experimental. O progresso da campanha é individual e algum
 
 ## Atualizações
 
-Quem já usa as versões 03 a 17 deve instalar uma vez o arquivo [Atualizacao-Coop-20.zip](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/download/v20/Atualizacao-Coop-20.zip) com o jogo e o launcher fechados. Extraia os três arquivos dentro de `CoopOnline` e mantenha a pasta `User`.
+Quem já usa as versões 03 a 17 deve instalar uma vez o arquivo [Atualizacao-Coop-22.zip](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/download/v22/Atualizacao-Coop-22.zip) com o jogo e o launcher fechados. Extraia os três arquivos dentro de `CoopOnline` e mantenha a pasta `User`.
 
 A partir da v18, o launcher consulta o GitHub Releases ao abrir. Aguarde o reinício automático se houver uma versão nova. Se começar a usar o launcher durante a consulta, a instalação fica para a próxima abertura. Use a engrenagem para mudar essa preferência ou **Verificar agora**. Sem internet, a versão instalada continua disponível.
 

@@ -2,9 +2,15 @@
 
 Converse em português brasileiro. Ao retomar, identifique se está na distribuição jogável (Jogar-Coop.exe e LEIA-ME.txt), no repositório do mod (prepare.ps1 e coop.patch) ou na árvore preparada do port (native/WINDOWS.md). Confira as alterações locais antes de atualizar arquivos. Não presuma que os dois PCs estão sincronizados.
 
-## Ponto de retomada da v21
+## Ponto de retomada da v22
 
-- A v21 parte da v20, commit ca08d60. Consulte a release mais recente no GitHub para saber o que o launcher instala. A versão no ramo principal pode estar adiantada.
+- A v22 parte da v21. O painel usa RowMotion e PortraitMotion para animar o retrato, o apelido e o risco da queda. JoinSound.h mistura o efeito de entrada com o áudio do jogo. SessionArt/Join.s16le é áudio mono de 48 kHz sem metadados. TWIN_SYMBOL_SCAN só evita expandir as mídias ao listar símbolos do port.
+- Os testes de rede, controles, instalação, morte na praia e resgate passaram em duas instâncias locais. As gravações de áudio da praia confirmaram uma entrada por lado. Na arena, o anfitrião voltou após 10 segundos sem perder vida. O relógio apareceu apenas para o sobrevivente. Ainda falta validar entre PCs pela VPN.
+
+## Histórico da v21
+
+- A [v21](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/tag/v21) foi publicada como Latest no commit 20939f5, com os dois ZIPs do rascunho 489378410 e o manifesto assinado pela chave original da v20. Os quatro hashes publicados foram conferidos. Consulte a release mais recente para saber o que o launcher instala.
+- Uma instalação isolada da v20 detectou a v21 no canal público, baixou os três arquivos da atualização e reiniciou sozinha. Os arquivos instalados coincidiram com o pacote da v21. User, Logs e portable.txt foram preservados. Os testes de reversão e rejeição de manifesto e ZIP adulterados passaram.
 - O mod usa o port 1.4.1 x64 e disco PAL. Cada PC mantém sua partida e seus saves. Preserve habilidades e colisões locais ao mudar skins. O voo em primeira pessoa e o teleporte são exclusivos do anfitrião.
 - A dupla vê o Cortex que acompanha o parceiro. A entrada de chefes usa BossCircle e BossGate. BossRescue controla os 10 segundos. A primeira luta do Cortex e o Mecha-Bandicoot sincronizam dano e ataques. Os impactos continuam locais. Veja as limitações no guia.
 - SessionOverlay.h desenha a lista da sessão, usa Luckiest Guy na letra S, marca o jogador caído em vermelho e mostra o cronômetro só ao sobrevivente. O protocolo HUD1 mantém o campo died para compatibilidade. Preserve a assinatura do manifesto e o formato dos pacotes.
