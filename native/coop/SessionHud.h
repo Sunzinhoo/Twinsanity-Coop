@@ -60,12 +60,31 @@ struct SessionHud
     uint32_t announced=0;
     uint64_t entrance=0;
 
+    bool partnerKnown=false,partnerDown=false;
+    bool Down(const Row& row) const
+    {
+        return (&row==&other && reviveMs) || row.data.status==SessionInfo::Dead ||
+               row.data.status==SessionInfo::Ghost;
+    }
+    // Observe only the remote nickname when the list is drawn. Seed the
+    // initial state silently, and don't rearm on missing HUD packets.
+    bool PartnerFell()
+    {
+        if (!visible || !paired || !announced || (!other.data.joined && !reviveMs)) return false;
+        bool down=Down(other);
+        bool notify=partnerKnown && down && !partnerDown;
+        partnerDown=down;
+        partnerKnown=true;
+        return notify;
+    }
+
     // Only a new authenticated pose session can trigger another chime.
     // Keep the ID through loading screens, lost packets and respawns.
     bool Welcome(uint32_t session,uint64_t now)
     {
         if (!visible || !paired || !session || session==announced) return false;
         announced=session;
+        partnerKnown=partnerDown=false;
         entrance=now;
         return true;
     }

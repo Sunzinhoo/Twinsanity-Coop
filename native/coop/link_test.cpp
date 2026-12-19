@@ -1,7 +1,7 @@
 // clang++ -std=gnu++2c -static native/coop/link_test.cpp -lws2_32 -lbcrypt -o build/link_test.exe
 #include "../../src/platform/native/coop_link.h"
 #include "Effects.h"
-#include "JoinSound.h"
+#include "SessionSounds.h"
 #include "Crates.h"
 #include <cassert>
 #include <cstdio>
@@ -252,11 +252,32 @@ static void TestSessionHud()
     assert(!motion.nameY && !motion.hop);
     std::puts("PASS: HUD strike, rescue continuity, skin changes and return");
 
-    JoinSound cue;
+    hud.other.data={60,0,3,1,SessionInfo::Playing};
+    assert(!hud.PartnerFell());
+    hud.mine.data.status=SessionInfo::Dead;
+    assert(!hud.PartnerFell());
+    hud.mine.data.status=SessionInfo::Playing;
+    hud.other.data.status=SessionInfo::Dead;
+    assert(hud.PartnerFell() && !hud.PartnerFell());
+    hud.other.data={}; // stale HUD cannot count as revival
+    assert(!hud.PartnerFell());
+    hud.other.data={60,1,2,2,SessionInfo::Ghost};
+    assert(!hud.PartnerFell());
+    hud.other.data.status=SessionInfo::Playing;
+    assert(!hud.PartnerFell());
+    hud.reviveMs=9800;
+    assert(hud.PartnerFell());
+    hud.other.data.status=SessionInfo::Ghost;
+    hud.reviveMs=0;
+    assert(!hud.PartnerFell());
+    assert(hud.Welcome(44,10000) && !hud.PartnerFell());
+    std::puts("PASS: remote nickname only, one cue per fall, no stale or late join replay");
+
+    SessionSounds cue;
     int16_t buffer[512]{};
     cue.Mix(buffer,512);
-    assert(!cue.cursor);
-    cue.Play();
+    assert(!cue.join.cursor);
+    cue.join.Play();
     int peak=0;
     size_t frames=0;
     do {
@@ -267,17 +288,26 @@ static void TestSessionHud()
             peak=std::max(peak,std::abs(int(buffer[i])));
         }
         frames+=256;
-    } while(cue.cursor);
+    } while(cue.join.cursor);
     assert(peak>1000 && frames>=96000 && frames<101000);
     for (int test=0;test<2;++test) {
         cue.muted=test==0;
         cue.gain=test==0 ? 1.f : 0.f;
-        cue.Play();
+        cue.join.Play();
         std::fill_n(buffer,512,125);
-        do { cue.Mix(buffer,512); } while(cue.cursor);
+        do { cue.Mix(buffer,512); } while(cue.join.cursor);
         for (int sample:buffer) assert(sample==125);
     }
     std::puts("PASS: join PCM stereo, duration, mute and volume");
+    cue.gain=1.f;
+    cue.death.Play();
+    cue.Mix(buffer,512);
+    assert(cue.death.cursor && !cue.join.cursor);
+    cue.join.Play();
+    cue.Mix(buffer,512);
+    assert(cue.death.cursor && cue.join.cursor);
+    while (cue.death.cursor) cue.Mix(buffer,512);
+    assert(cue.join.cursor);
     SessionInfo info;
     SessionInfo::State state{200,0,4,1,SessionInfo::Playing};
     assert(!info.Due(0,state,10));

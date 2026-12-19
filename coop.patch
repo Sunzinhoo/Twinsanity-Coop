@@ -630,7 +630,7 @@ index 42089c4..990a0ab 100644
              auto* lens = static_cast<CameraLensNode*>(GetGameNode(&camera->nodes, NodeCameraLens));
              g_RenderView = renderer->view;
 diff --git a/src/platform/native/audio/audio.cpp b/src/platform/native/audio/audio.cpp
-index 582ab0a..55e7980 100644
+index 582ab0a..86cebd7 100644
 --- a/src/platform/native/audio/audio.cpp
 +++ b/src/platform/native/audio/audio.cpp
 @@ -15,6 +15,9 @@
@@ -638,7 +638,7 @@ index 582ab0a..55e7980 100644
  #include "volumes.h"
  #include "wav.h"
 +#ifdef _WIN32
-+#include "../../../../native/coop/JoinSound.h"
++#include "../../../../native/coop/SessionSounds.h"
 +#endif
  
  #include "../../ps2/multistream/multistream.h"
@@ -656,7 +656,7 @@ index 582ab0a..55e7980 100644
      }
  
 +#ifdef _WIN32
-+    Coop::joinSound.Mix(samples.data(),samples.size());
++    Coop::sessionSounds.Mix(samples.data(),samples.size());
 +#endif
      if (g_Stream != nullptr)
      {
@@ -666,7 +666,7 @@ index 582ab0a..55e7980 100644
  void NativeAudioSetVolumes(float music, float effects, float voice)
  {
 +#ifdef _WIN32
-+    Coop::joinSound.gain=effects;
++    Coop::sessionSounds.gain=effects;
 +#endif
      g_Volumes[static_cast<int>(Kind::Music)] = music;
      g_Volumes[static_cast<int>(Kind::Effect)] = effects;
@@ -676,7 +676,7 @@ index 582ab0a..55e7980 100644
  void NativeAudioSetMuted(bool muted)
  {
 +#ifdef _WIN32
-+    Coop::joinSound.muted=muted;
++    Coop::sessionSounds.muted=muted;
 +#endif
      Spu2::SetMuted(muted);
  }

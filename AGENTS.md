@@ -2,7 +2,13 @@
 
 Converse em português brasileiro. Ao retomar, identifique se está na distribuição jogável (Jogar-Coop.exe e LEIA-ME.txt), no repositório do mod (prepare.ps1 e coop.patch) ou na árvore preparada do port (native/WINDOWS.md). Confira as alterações locais antes de atualizar arquivos. Não presuma que os dois PCs estão sincronizados.
 
-## Ponto de retomada da v22
+## Ponto de retomada da v23
+
+- A v23 usa SessionHud::PartnerFell apenas ao desenhar a lista. O som acompanha a mudança do apelido remoto para vermelho e riscado. A primeira leitura é silenciosa. Dados ausentes não contam como retorno. A morte e o resgate usam o mesmo aviso.
+- SessionSounds.h substitui JoinSound.h e mistura os dois efeitos de forma independente. Death.s16le é o WAV fornecido em PCM de 48 kHz, mono, sem metadados. O aviso usa 55% do volume de efeitos. O protocolo de rede é o da v22.
+- O teste de morte na praia com duas instâncias registrou o aviso só para o anfitrião quando o convidado morreu. No resgate do anfitrião, apenas o convidado ouviu o aviso. A partida entre PCs pela VPN ainda precisa de validação.
+
+## Histórico da v22
 
 - A v22 parte da v21. O painel usa RowMotion e PortraitMotion para animar o retrato, o apelido e o risco da queda. JoinSound.h mistura o efeito de entrada com o áudio do jogo. SessionArt/Join.s16le é áudio mono de 48 kHz sem metadados. TWIN_SYMBOL_SCAN só evita expandir as mídias ao listar símbolos do port.
 - Os testes de rede, controles, instalação, morte na praia e resgate passaram em duas instâncias locais. As gravações de áudio da praia confirmaram uma entrada por lado. Na arena, o anfitrião voltou após 10 segundos sem perder vida. O relógio apareceu apenas para o sobrevivente. Ainda falta validar entre PCs pela VPN.

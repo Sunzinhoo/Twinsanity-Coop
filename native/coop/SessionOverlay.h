@@ -1,5 +1,6 @@
 #pragma once
 #include "SessionHud.h"
+#include "SessionSounds.h"
 #include "Chat.h"
 #include <cmath>
 #include "ui/overlay.h"
@@ -95,6 +96,7 @@ inline void DrawSession(NativeUi::OverlayFrame& f,int width,int height)
     using namespace NativeUi;
     auto& hud=sessionHud;
     if (!hud.visible) return;
+    if (hud.PartnerFell()) sessionSounds.death.Play();
     f.NoClip();
     float scale=width>0 && height>0 ? std::min(width/1280.f,height/720.f) : 1.f;
     float edge=width>0 ? 640.f-width/(2*scale) : 0.f;
@@ -109,7 +111,7 @@ inline void DrawSession(NativeUi::OverlayFrame& f,int width,int height)
         f.Transform(factor,edge+13.f+offset*factor,360.f*(1.f-factor));
         const auto& s=person.data;
         bool timing=&person==&hud.other && hud.reviveMs;
-        bool down=timing || s.status==SessionInfo::Ghost || s.status==SessionInfo::Dead;
+        bool down=hud.Down(person);
         u32 gold=host ? 0xffcd32 : 0x75efff;
         u32 accent=down ? 0xff4542 : gold;
         auto& motion=portraits[host ? 0 : 1];

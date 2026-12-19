@@ -2,7 +2,7 @@
 #include "coop_link.h"
 #include "coop.h"
 #include "../../../native/coop/PartnerTag.h"
-#include "../../../native/coop/JoinSound.h"
+#include "../../../native/coop/SessionSounds.h"
 #include "../../../native/coop/BossRingView.h"
 #include "../../../native/coop/AdminMenu.h"
 #include "ui/nativeui.h"
@@ -123,7 +123,7 @@ void OpenReport(bool guest)
                   guest ? L"Parceiro" : L"Host",GetCurrentProcessId());
     report = _wfopen(path, L"wbx");
     if (!report) Native::Log("coop: could not create session log");
-    Record("Coop 22 | %s | %s | %04d-%02d-%02d", guest ? "Parceiro" : "Host",
+    Record("Coop 23 | %s | %s | %04d-%02d-%02d", guest ? "Parceiro" : "Host",
            std::getenv("CTCOOP_RADMIN_IP") ? "Radmin" : "LAN/VPN", t.wYear,t.wMonth,t.wDay);
 }
 
@@ -2044,7 +2044,7 @@ static void SessionFrame(InstanceContext* player,bool playing,bool connected,uin
     if (!connected) return;
     if (!admin.Open() && !chat.editing && hud.Welcome(link.rx.current.h.session,now))
     {
-        joinSound.Play();
+        sessionSounds.join.Play();
         if (TraceBattle()) Native::Log("coop test: welcome sound queued");
     }
     link.SendHud(mine,now);
