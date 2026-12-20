@@ -159,6 +159,49 @@ static void TestSceneVote()
     std::puts("PASS: solo skip, 2/2 vote, loss, stale visits, duplicates and repeat");
 }
 
+static void TestSceneBarrier()
+{
+    // Same list order, unrelated distances between allocations on the two PCs.
+    struct Node { Node* next; };
+    Node compact[3]{},scattered[10]{};
+    compact[0].next=compact+1; compact[1].next=compact+2;
+    scattered[0].next=scattered+9; scattered[9].next=scattered+4;
+    const U key=SyncMode::SceneStep(77,3487,compact,compact+2);
+    assert(key==SyncMode::SceneStep(77,3487,scattered,scattered+4));
+    assert(key!=SyncMode::SceneStep(77,3487,scattered,scattered+9));
+    assert(key!=SyncMode::SceneStep(78,3487,compact,compact+2));
+    assert(key!=SyncMode::SceneStep(77,3488,compact,compact+2));
+
+    SyncMode a,b;
+    a.host=a.offer=true;
+    auto send=[](SyncMode& from,SyncMode& to,U id,uint64_t now) {
+        to.Receive(id,++from.serial,from.Outgoing(now,false,{}),now);
+    };
+    send(a,b,1,1); send(b,a,2,2);
+    assert(a.Arrive(key,3));
+    send(a,b,1,4);
+    assert(b.Arrive(key+1,5));
+    for (U t=10;t<=1510;t+=100)
+    {
+        send(b,a,2,t);
+        assert(a.Tick(2,true,t)==(t<1510 ? BossGate::None : BossGate::DifferentScenes));
+    }
+    assert(!a.lockedEcho && !a.scene.waiting);
+    // The first release was lost. A later heartbeat unblocks B individually.
+    send(a,b,1,1800);
+    assert(b.Tick(1,true,1800)==BossGate::DifferentScenes && !b.lockedEcho);
+    assert(a.Arrive(key,1900));
+    for (U t=2000;t<=16000;t+=500)
+    {
+        send(a,b,1,t); send(b,a,2,t);
+        assert(a.Tick(2,true,t)==BossGate::None && a.MissingAtScene()==1);
+    }
+    assert(b.Arrive(key,16001));
+    send(b,a,2,16002); send(a,b,1,16003); send(b,a,2,16004);
+    assert(a.Tick(2,true,16005)==BossGate::Together && b.Tick(1,true,16005)==BossGate::Together);
+    std::puts("PASS: stable scene IDs across allocations, blocked directors, lost release, normal wait and next visit");
+}
+
 static void TestSyncMode()
 {
     SyncMode a,b;
@@ -807,6 +850,7 @@ int main()
     TestEffects();
     TestChat();
     TestSceneVote();
+    TestSceneBarrier();
     TestSyncMode();
     TestBossRescue();
     TestBossGate();

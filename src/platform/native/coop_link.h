@@ -46,11 +46,13 @@ struct Transform
 // echoes the other's visit so a delayed packet cannot revive a new life.
 struct SyncMode
 {
-    static constexpr U Kind=0x31434e53, Seconds=5;
+    // SNC2: never negotiate the old address-dependent barrier with a v26 peer.
+    static constexpr U Kind=0x32434e53, Seconds=5;
     struct State
     {
         U enabled,area,visit,grounded,failed;
         BossGate::State scene;
+        U waiting,separate;
         BossRescue::State rescue;
         Transform eye;
     };
@@ -59,6 +61,8 @@ struct SyncMode
     uint64_t seen=0,next=0;
     State remote{};
     BossGate scene;
+    U lockedEcho=0,separate=0,conflictVisit=0;
+    uint64_t conflictSince=0;
     BossRescue field;
     bool host=false,offer=false;
 
@@ -69,12 +73,15 @@ struct SyncMode
     void Receive(U from,U seq,const State& value,uint64_t now)
     {
         if (!from || !seq || value.enabled>1 || value.grounded>1 || value.failed>1 ||
+            value.waiting>1 || (value.waiting && value.separate) ||
+            (value.scene.arena && !value.scene.visit) ||
+            (!value.scene.arena && (value.scene.visit || value.scene.echo || value.waiting || value.separate)) ||
             (value.area && !value.visit) || (from==peer && int32_t(seq-received)<=0)) return;
         if (from!=peer)
         {
             peer=from;
             scene={};
-            lockedEcho=0;
+            LeaveScene();
             field={};
             next=0;
         }
@@ -120,21 +127,37 @@ struct SyncMode
             s.failed=field.failed;
             s.rescue=field.local;
             s.scene=scene.Outgoing();
+            s.waiting=scene.waiting;
+            s.separate=separate;
             if (!scene.waiting) s.scene.echo=lockedEcho;
             s.eye=camera;
         }
         return s;
     }
+    // GraphState::Read allocates linked nodes individually. Address
+    // differences vary across PCs, even for the very same script.
+    template<class Node> static U SceneStep(U key,U graph,const Node* first,const Node* current)
+    {
+        U index=1;
+        for (auto* node=first; node; node=node->next,++index)
+            if (node==current) return ((key^graph)*16777619u^index)*16777619u;
+        return (key^graph)*16777619u*16777619u; // no active state
+    }
+
     // Keep the last acknowledgement after release, even if the other PC
     // misses it. Never acknowledge the next visit until we reach it too.
-    U lockedEcho=0;
+    void LeaveScene()
+    {
+        scene.Leave();
+        lockedEcho=separate=conflictVisit=0;
+        conflictSince=0;
+        next=0;
+    }
     bool Arrive(U key,uint64_t now)
     {
         if (!Active(now) || scene.peer!=peer) return false;
-        scene.Leave();
+        LeaveScene();
         scene.Arrive(key,peer,now,true);
-        lockedEcho=0;
-        next=0;
         return scene.waiting;
     }
     // In a two-player room only the local arrival can start a notice.
@@ -149,6 +172,27 @@ struct SyncMode
     }
     BossGate::Result Tick(U session,bool connected,uint64_t now)
     {
+        // Only two blocked directors can deadlock. A partner still walking,
+        // or a retained acknowledgement of a past scene, must never time out.
+        if (scene.waiting && session==peer && connected && Active(now) &&
+            now-scene.seen<=1200 && scene.remote.arena && scene.remote.arena!=scene.arena &&
+            (remote.waiting || remote.separate==scene.visit))
+        {
+            if (conflictVisit!=scene.remote.visit)
+            {
+                conflictVisit=scene.remote.visit;
+                conflictSince=now;
+            }
+            if (remote.separate==scene.visit || now-conflictSince>=1500)
+            {
+                // Repeat the release for the other visit on later heartbeats.
+                separate=conflictVisit;
+                scene.waiting=false;
+                next=0;
+                return BossGate::DifferentScenes;
+            }
+        }
+        else conflictVisit=0;
         auto result=scene.Tick(session,connected,now,true);
         if (result==BossGate::Together) lockedEcho=scene.remote.visit;
         if (result!=BossGate::None) next=0;

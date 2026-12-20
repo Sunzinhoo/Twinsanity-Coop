@@ -1,4 +1,4 @@
-CRASH TWINSANITY  |  COOP ONLINE  |  V26 • MODO SINCRONIZADO E VOTAÇÃO NAS CENAS
+CRASH TWINSANITY  |  COOP ONLINE  |  V27 • CORREÇÃO DA ESPERA NAS CENAS
 Windows x64 • port 1.4.1 • dois jogadores • OpenGL
 
 ATUALIZAÇÃO AUTOMÁTICA
@@ -7,7 +7,7 @@ Nos dois PCs, fechem o jogo e abram Jogar-Coop.exe. A partir da v18,
 o launcher instala a versão assinada do GitHub se a atualização ao
 abrir estiver ativa. Deixem a janela aberta até a verificação terminar.
 Se necessário, usem a engrenagem e escolham "Verificar agora".
-Antes de abrir a sala, confiram se os dois launchers mostram Coop v26.
+Antes de abrir a sala, confiram se os dois launchers mostram Coop v27.
 
 PULAR CENAS
 
@@ -22,7 +22,8 @@ MODO SINCRONIZADO
 
 Antes de abrir a sala, o anfitrião pode ativar "Modo sincronizado"
 na aba Criar sala. O launcher lembra a escolha neste PC. O convidado
-acompanha o modo da sala. Os dois precisam de uma versão compatível.
+acompanha o modo da sala. A v26 não sincroniza cenas com a v27.
+Atualizem os dois jogos antes de criar a sala.
 
 No mesmo trecho, se um jogador receber um golpe fatal, ele acompanha
 a câmera de quem ficou vivo. Depois de 5 segundos, volta sem perder
@@ -36,7 +37,9 @@ O primeiro jogador que ativar uma cena da campanha aguarda o outro
 chegar à mesma cena. Só quem já chegou vê na faixa inferior quantos
 jogadores faltam. Sigam o mesmo caminho e usem saves com progresso
 parecido. Se a conexão cair durante a espera, a cena é liberada após
-8 segundos sem sinal. Vídeos de abertura e menus continuam individuais.
+8 segundos sem sinal. Se os dois ficarem aguardando cenas diferentes,
+cada um assiste à sua e pode pular individualmente. Vídeos de abertura
+e menus continuam individuais.
 
 JOGADORES DA SESSÃO
 

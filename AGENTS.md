@@ -2,7 +2,13 @@
 
 Converse em português brasileiro. Ao retomar, identifique se está na distribuição jogável (Jogar-Coop.exe e LEIA-ME.txt), no repositório do mod (prepare.ps1 e coop.patch) ou na árvore preparada do port (native/WINDOWS.md). Confira as alterações locais antes de atualizar arquivos. Não presuma que os dois PCs estão sincronizados.
 
-## Ponto de retomada da v26
+## Ponto de retomada da v27
+
+- Reproduzido o bloqueio da v26 na praia, no roteiro 3487, variando a distância entre as alocações dos estados em uma compilação de teste. A v27 identifica os estados pela ordem na lista ligada. As duas instâncias entraram na cena com a mesma chave e voltaram a jogar com 2/2 nos dois sentidos. A compilação de distribuição não inclui alterações de alocação.
+- A extensão SNC2 exige atualização nos dois lados. Se ambos estiverem bloqueados em cenas diferentes por 1,5 s, cada um continua individualmente. Testado com a praia e High Path. A espera normal por quem ainda não chegou e o resgate continuam. Falta validar em dois PCs.
+- O registro de Cena agora inclui chaves, visitas e tempo de espera. Para novas versões, publique os dois nomes do ZIP de atualização conforme RELEASES.md.
+
+## Histórico da v26
 
 - Modo sincronizado opcional somente em Criar sala. O anfitrião configura a sala. Há confirmação pelo protocolo entre os dois jogos, espera nas cenas da campanha e câmera do sobrevivente. O resgate dura 5 s na fase e 10 s nos chefes.
 - Em duas instâncias locais, High Path e a introdução da arena aguardaram os dois. Testados retorno junto do parceiro, retorno no solo anterior com parceiro no ar, queda simultânea, morte normal com modo desligado e os 10 s contra Cortex. Falta percorrer todas as cenas e validar em dois PCs.

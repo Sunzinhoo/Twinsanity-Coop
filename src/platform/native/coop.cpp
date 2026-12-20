@@ -2025,8 +2025,7 @@ bool DeferBossIntro(const BehaviourRunner* director,int duration)
             auto* l=director->levels[i];
             if (!l || !l->graph || l->bits.finished) continue;
             graph=l->graph->bits.id;
-            U state=l->state ? U(l->state-l->graph->states) : 0;
-            key=((key^graph)*16777619u^state)*16777619u;
+            key=SyncMode::SceneStep(key,graph,l->graph->states,l->state);
             switch (graph)
             {
             case 6669: case 3503: case 4015: case 4509: case 5229: case 5451: case 6185: case 6233: case 5721:
@@ -2040,7 +2039,8 @@ bool DeferBossIntro(const BehaviourRunner* director,int duration)
             introPending=true;
             admin.SetFlight(false);
             admin.Close();
-            Record("Cena | aguardando parceiro, roteiro=%u",graph);
+            Record("Cena | aguardando parceiro, roteiro=%u chave=%08x visita=%u",
+                   graph,link.sync.scene.arena,link.sync.scene.visit);
             Native::Log("coop: scene waiting graph=%u key=%u",graph,key);
             return true;
         }
@@ -2339,9 +2339,14 @@ static void FieldFrame(InstanceContext* player,bool playing,bool connected,U are
     auto result=sync.Tick(peer.session,connected,now);
     if (result!=BossGate::None)
     {
-        Native::Log("coop: scene released %s after %llu ms",result==BossGate::Together ? "together" : "offline",
-                    static_cast<unsigned long long>(now-sync.scene.began));
-        Record("Cena | %s",result==BossGate::Together ? "dupla pronta" : "desconectado");
+        auto delay=static_cast<unsigned long long>(now-sync.scene.began);
+        bool different=result==BossGate::DifferentScenes;
+        Native::Log("coop: scene released %s after %llu ms",
+                    different ? "separately" : result==BossGate::Together ? "together" : "offline",delay);
+        Record("Cena | %s | local=%08x/%u remoto=%08x/%u espera=%llu ms",
+               different ? "cenas diferentes, liberadas individualmente" :
+               result==BossGate::Together ? "dupla pronta" : "desconectado",
+               sync.scene.arena,sync.scene.visit,sync.scene.remote.arena,sync.scene.remote.visit,delay);
     }
     bool paused=gc && gc->State()==GameController::StatePaused;
     bool active=sync.Active(now) && sync.peer==peer.session;
@@ -2623,8 +2628,7 @@ void Frame(InstanceContext* player, const char* name, bool playing)
         link.boss.Leave();
         cortex=robot={};
         link.intro.Leave();
-        link.sync.scene.Leave();
-        link.sync.lockedEcho=0;
+        link.sync.LeaveScene();
         link.circle.Clear();
         introPending=false;
         bossIntroArea=0;
