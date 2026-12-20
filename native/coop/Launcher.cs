@@ -120,6 +120,20 @@ sealed partial class Launcher
         InitUpdates();
         Btn("CancelSettings").Click+=delegate{ShowSettings(false);};
         Btn("SaveSettings").Click+=delegate{SaveSettings();};
+        var sync=Find<CheckBox>("SyncMode");
+        try { sync.IsChecked=File.Exists(SyncPath) && File.ReadAllText(SyncPath).Trim()=="1"; }
+        catch(IOException) {}
+        catch(UnauthorizedAccessException) {}
+        sync.Click+=delegate {
+            try {
+                Directory.CreateDirectory(Path.GetDirectoryName(SyncPath));
+                File.WriteAllText(SyncPath,sync.IsChecked==true ? "1" : "0");
+            }
+            catch(Exception ex) {
+                if(!(ex is IOException) && !(ex is UnauthorizedAccessException)) throw;
+                Note("A escolha vale para esta sala, mas não foi salva neste PC.",Error);
+            }
+        };
         try { skipIntro=File.Exists(IntroPath) && File.ReadAllText(IntroPath).Trim()=="1"; }
         catch(IOException) {}
         catch(UnauthorizedAccessException) {}
@@ -183,6 +197,7 @@ sealed partial class Launcher
     }
 
     string NickPath { get { return Path.Combine(folder,"User","nickname.txt"); } }
+    string SyncPath { get { return Path.Combine(folder,"User","sync-mode.txt"); } }
     string IntroPath { get { return Path.Combine(folder,"User","skip-intro.txt"); } }
 
     void ShowSettings(bool open)
@@ -251,8 +266,10 @@ sealed partial class Launcher
         Label("Notice").Text=message;
         Label("Notice").Foreground=color;
     }
-    void State(string title,string info,string action)
+    void State(string title,string info,string action,bool creating=false)
     {
+        Find<CheckBox>("SyncMode").Visibility=creating ? Visibility.Visible : Visibility.Collapsed;
+        Find<Border>("RoomStatus").Visibility=creating ? Visibility.Collapsed : Visibility.Visible;
         Label("StateTitle").Text=title;
         Label("StateInfo").Text=info;
         Label("Action").Text=action;
@@ -267,7 +284,7 @@ sealed partial class Launcher
         }
         else
         {
-            State("Jogue com um amigo","O jogo abre na hora. Envie seu IP para o amigo entrar enquanto você joga.","Abrir sala");
+            State("Jogue com um amigo","O jogo abre na hora. Envie seu IP para o amigo entrar enquanto você joga.","Abrir sala",true);
             if(network.SelectedIndex<0) Note("Conecte-se à rede local ou VPN e pressione F5 para atualizar.",Error);
             else Note("Sem senha. Quem se conectar primeiro ocupa a segunda vaga.",Muted);
         }
@@ -482,6 +499,8 @@ sealed partial class Launcher
         };
         foreach(var name in new[]{"CTCOOP_HOST_CHANNEL","CTCOOP_GUEST","CTCOOP_PEER","CTCOOP_ROOM","CTCOOP_RADMIN_IP","CTCOOP_PARTNER"})
             start.EnvironmentVariables.Remove(name);
+        if(!joining && Find<CheckBox>("SyncMode").IsChecked==true) start.EnvironmentVariables["CTCOOP_SYNC"]="1";
+        else start.EnvironmentVariables.Remove("CTCOOP_SYNC");
         if(skipIntro) start.EnvironmentVariables["CTCOOP_SKIP_INTRO"]="1";
         else start.EnvironmentVariables.Remove("CTCOOP_SKIP_INTRO");
         return start;

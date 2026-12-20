@@ -14,7 +14,7 @@ using System.Windows;
 
 internal sealed class Update
 {
-    internal const int Current=25;
+    internal const int Current=26;
     const string Releases="https://github.com/Sunzinhoo/Twinsanity-Coop/releases/";
     const string LauncherFile="Jogar-Coop.exe", Helper="Update.exe", StagePrefix=".coop-update-";
     static readonly string[] Files={"LEIA-ME.txt","CrashTwinsanity.exe",LauncherFile};

@@ -67,20 +67,20 @@ struct BossRescue
         next=now+((Ghost() || remote.down || now<shield) ? 65 : 320);
         return true;
     }
-    bool Fall(Point p,uint64_t now)
+    bool Fall(Point p,uint64_t now,Id duration=Duration)
     {
         if (!Compatible(now) || !Valid(p) || failed || Ghost() || now<shield) return false;
         if (!++counter) ++counter;
         local.down=counter;
         local.spot=p;
-        local.remaining=Duration;
+        local.remaining=duration;
         local.aliveFor=0;
-        deadline=now+Duration;
+        deadline=now+duration;
         next=0;
         return true;
     }
     enum Result { None,Revived,Expired,BothDown };
-    Result Tick(bool available,uint64_t now)
+    Result Tick(bool available,uint64_t now,bool partnerFailed=false)
     {
         if (failed) return None;
         if (!Ghost())
@@ -98,7 +98,9 @@ struct BossRescue
 
         local.remaining=TimeLeft(now);
         Result result=None;
-        if (PartnerDown(now)) result=BothDown;
+        // The other side may have resolved a simultaneous fall before its
+        // first down heartbeat went out. A latched failure covers that race.
+        if (partnerFailed || PartnerDown(now)) result=BothDown;
         else if (!local.remaining)
             result=available && Compatible(now) && remote.aliveFor==local.down ? Revived : Expired;
         if (result==None) return None;

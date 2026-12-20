@@ -360,16 +360,47 @@ index a0930a1..ce9bdec 100644
 +#endif
              if (flags.unplaced != 0)
 diff --git a/src/game/conditionchecks.cpp b/src/game/conditionchecks.cpp
-index f8405b3..b6fd115 100644
+index f8405b3..f08b704 100644
 --- a/src/game/conditionchecks.cpp
 +++ b/src/game/conditionchecks.cpp
-@@ -1 +1,5 @@
+@@ -1,3 +1,8 @@
 +#if defined(TWIN_NATIVE) && defined(_WIN32)
 +#include "../../native/coop/CortexBattle.h"
 +#include "../../native/coop/CrateSignals.h"
++#include "coop.h"
 +#endif
  #include "game/sound.h"
-@@ -1052,11 +1056,13 @@ f32 GotAnyUserMessageCondition::Check(GameNode* node, BehaviourLevel*, const u32
+ #include "game/conditions.h"
+
+@@ -791,7 +796,12 @@ f32 NoOpCutsceneSkippedCondition::Check(GameNode*, BehaviourLevel*, const u32*)
+     // The cutscene skip the retail game disabled (it returns 0): with the option on, "hold any button to skip" (the community
+     // patcher's "restored cutscene skips", condition 575 holding triangle, its executable patch at 0x2F0ACC/0x12C578, made any
+     // key, mouse button or pad button pressed after the cutscene began and held 1 s: ui/features.cpp)
+-    if (NativeUi::IsOn(NativeUi::OptionSkipCutscenes) && Parameter() != 0)
++#ifdef _WIN32
++    const bool watching = G_GameController && G_GameController->State() == GameController::StateWatching;
++#else
++    constexpr bool watching = false;
++#endif
++    if ((watching || NativeUi::IsOn(NativeUi::OptionSkipCutscenes)) && Parameter() != 0)
+     {
+         // A skip rule polled: the scene is the rule's to skip, not the waits' (cutsceneskip.h), unless the scene's skip is the
+         // waits' (one the rule leaves unlike watched: THE LIST 22)
+@@ -800,7 +810,11 @@ f32 NoOpCutsceneSkippedCondition::Check(GameNode*, BehaviourLevel*, const u32*)
+             return 0.0f;
+         }
+
++#ifdef _WIN32
++        if (watching ? !Coop::SkipScene() : !NativeUi::SkipHoldComplete())
++#else
+         if (!NativeUi::SkipHoldComplete())
++#endif
+         {
+             return 0.0f;
+         }
+@@ -1050,15 +1064,17 @@ f32 GotAnyUserMessageCondition::Check(GameNode* node, BehaviourLevel*, const u32
+     return static_cast<f32>(object->MessageWithin(time, window));
+ }
  
 -f32 GotUserMessageEqualsCondition::Check(GameNode* node, BehaviourLevel*, const u32* time)
 +f32 GotUserMessageEqualsCondition::Check(GameNode* node, BehaviourLevel* level, const u32* time)
@@ -390,7 +421,12 @@ index f8405b3..b6fd115 100644
 +#endif
 +    return YesNo(hit);
  }
-@@ -1507,5 +1513,11 @@ f32 EdgeNeedsHighJumpCondition::Check(GameNode* node, BehaviourLevel*, const u32
+
+ // The rigid body touches an instance (whether the node takes packets is asked first)
+@@ -1504,10 +1520,16 @@ f32 EdgeNeedsHighJumpCondition::Check(GameNode* node, BehaviourLevel*, const u32
+     return RoutePathFlag(node, AiPathFlags::NeedsHighJump);
+ }
+
 -f32 PlayerIsCoOpLinkedCondition::Check(GameNode*, BehaviourLevel*, const u32*)
 +f32 PlayerIsCoOpLinkedCondition::Check(GameNode* node, BehaviourLevel* level, const u32*)
  {
@@ -404,14 +440,37 @@ index f8405b3..b6fd115 100644
 +#endif
 +    return YesNo(linked);
  }
-@@ -2976,2 +2988,5 @@ f32 MeFacingFocusCondition::Check(GameNode* node, BehaviourLevel*, const u32*)
+
+ // The attack the player's moves give its part a spin (or its variant), a slide
+@@ -1551,9 +1573,14 @@ f32 IsTrianglePressedCondition::Check(GameNode*, BehaviourLevel*, const u32*)
+ #ifdef TWIN_NATIVE
+     // In a cutscene the game's own triangle skips take any button ("press any button to skip"); polled in one, a skip rule
+     // (cutsceneskip.h)
+-    if (G_GameController != nullptr && G_GameController->State() == GameController::StateWatching && NoteCutsceneSkipRule() == 0)
++    if (G_GameController != nullptr && G_GameController->State() == GameController::StateWatching)
+     {
+-        return GetButtonPressure(PadOf(Parameter()), PadTriangle);
++#ifdef _WIN32
++        return NoteCutsceneSkipRule() && Coop::SkipScene() ? 1.0f : 0.0f;
++#else
++        if (NoteCutsceneSkipRule() == 0)
++            return GetButtonPressure(PadOf(Parameter()), PadTriangle);
++#endif
+     }
+
+     if (NativeUi::CutsceneSkipPressed())
+@@ -2974,6 +3001,9 @@ f32 MeFacingFocusCondition::Check(GameNode* node, BehaviourLevel*, const u32*)
+         return 0.0f;
+     }
  
 +#if defined(TWIN_NATIVE) && defined(_WIN32)
 +    Coop::MechaFocus(node->owner,instance,focus.x,focus.z);
 +#endif
      Vector4 position = PlacePosition(node->owner);
+     Vector4 forward = PlaceAxis(node->owner, ZAxis);
+     return AxisAlongWay(forward, position, focus, FocusEyeHeight);
 diff --git a/src/game/gamecontroller.cpp b/src/game/gamecontroller.cpp
-index 8068ac7..c1f2690 100644
+index 8068ac7..64982d6 100644
 --- a/src/game/gamecontroller.cpp
 +++ b/src/game/gamecontroller.cpp
 @@ -47,6 +47,9 @@
@@ -449,7 +508,19 @@ index 8068ac7..c1f2690 100644
      if (CutsceneSkipStalled() != 0)
      {
          EndCutsceneSkip();
-@@ -2228,6 +2240,23 @@ u32 GameController::Playing(TimeClock* clock)
+@@ -1353,7 +1365,11 @@ u32 GameController::Watching(TimeClock* clock)
+         return StatePaused;
+     }
+
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    bool skip = G_VideoController->state == VideoController::StatePlaying && Coop::SkipScene();
++#else
+     bool skip = GetButtonState(pad, PadCross, true);
++#endif
+     if (G_VideoController->state == VideoController::StatePlaying && skip)
+     {
+         G_VideoController->Skip();
+@@ -2228,6 +2244,23 @@ u32 GameController::Playing(TimeClock* clock)
          CallVirtual<void>(title, title->vtable, ReferencedObject::SleepSlot);
      }
  
@@ -564,17 +635,73 @@ index e48e7b5..6fa1866 100644
 +#endif
  }
 diff --git a/src/game/oleg.cpp b/src/game/oleg.cpp
-index 53f62bc..ab62b27 100644
+index 53f62bc..080c5c8 100644
 --- a/src/game/oleg.cpp
 +++ b/src/game/oleg.cpp
-@@ -1,3 +1,6 @@
+@@ -1,3 +1,9 @@
 +#if defined(TWIN_NATIVE) && defined(_WIN32)
 +#include "../../native/coop/CortexLife.h"
++#include "coop.h"
++#include "fixes.h"
++#include <cstdio>
 +#endif
  #include "game/oleg.h"
  
  #include "game/animation.h"
-@@ -2103,6 +2106,9 @@ void PictureReader::Missing(u8*, u32, ReaderStack*)
+@@ -1665,8 +1671,52 @@ void OLEG::Reset()
+
+ void OLEG::Draw(Renderer* renderer)
+ {
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    if (unsigned missing = Coop::ScenePartnersMissing())
++    {
++        // Use the tutorial widgets for this draw only. Preserve the game's
++        // current tip, its duration and the fade state of both widgets.
++        auto backdrop = bottomTextBackdrop;
++        auto caption = bottomText;
++        auto show = [](AnimatedWidget& widget) {
++            widget.flags.invisible = 0;
++            widget.flags.state = Widget::StateShown;
++            widget.colour = widget.shownColour;
++            widget.place = widget.shownPlace;
++            widget.scale = widget.shownScale;
++        };
++        show(backdrop);
++        show(caption);
++        // Uppercase C and E are pad icons in the game font.
++        char notice[80];
++        std::snprintf(notice, sizeof(notice), "aguardando parceiros~falta %u jogador", missing);
++        caption.text.string = notice; // QueueText copies the string.
++        widgets[SlotBottomTextBackdrop] = &backdrop;
++        widgets[SlotBottomText] = &caption;
++        WidgetController::Draw(renderer);
++        widgets[SlotBottomTextBackdrop] = &bottomTextBackdrop;
++        widgets[SlotBottomText] = &bottomText;
++        return;
++    }
++#endif
+     WidgetController::Draw(renderer);
+     TextLineDraw(&textLine, renderer);
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    // Draw the disc font here. SessionOverlay draws the same portraits
++    // used beside the nicknames, aligned to the right of this text.
++    auto votes = Coop::ScenePrompt();
++    if (votes.count)
++    {
++        float aspect = g_WidescreenTv ? NativeFixes::WideTvAspect() : 4.f/3.f;
++        renderer->font = bottomText.font;
++        renderer->textScale = {g_WidescreenTv ? .33f : .42f, .42f};
++        renderer->textAlignment.value = TextAlignment::Middle | TextAlignment::Right;
++        renderer->colour = White();
++        char line[64];
++        std::snprintf(line, sizeof(line), "espa\xe7o para pular  %u/%u", votes.accepted[0]+votes.accepted[1], votes.count);
++        QueueText(renderer, line, votes.TextRight(aspect), votes.Y);
++    }
++#endif
+ }
+
+ void OLEG::PlayPickupEffect(u32 screen)
+@@ -2103,6 +2153,9 @@ void PictureReader::Missing(u8*, u32, ReaderStack*)
  void HudBarWidget::Draw(Renderer* renderer)
  {
      u32 health = progress->counts.health;
@@ -716,10 +843,20 @@ index 582ab0a..86cebd7 100644
  }
  
 diff --git a/src/platform/native/levelrecipes.cpp b/src/platform/native/levelrecipes.cpp
-index 321230d..f957a62 100644
+index 321230d..d5d2e45 100644
 --- a/src/platform/native/levelrecipes.cpp
 +++ b/src/platform/native/levelrecipes.cpp
-@@ -1278,6 +1278,38 @@ std::string Lower(std::string text)
+@@ -1064,6 +1064,9 @@ Outcome EditGraph(ScriptGraph* graph, u32 id, const u8* data, u32 size)
+     std::string why;
+     const Recipes& recipes = AllRecipes();
+     bool prompts = skips && (recipes.targets.count(id) != 0 || recipes.prompts.count(id) != 0 || MightPrompt(graph->data));
++#ifdef _WIN32
++    prompts = false; // OLEG shows Space and the participants instead of "hold any button".
++#endif
+     Outcome outcome = Edit(id, data, size, &edited, prompts, fixes, skips, &why);
+     switch (outcome)
+     {
+@@ -1278,6 +1281,38 @@ std::string Lower(std::string text)
  }
  }
  
@@ -759,7 +896,7 @@ index 321230d..f957a62 100644
  {
      std::vector<u8> header;
 diff --git a/src/platform/native/pads.cpp b/src/platform/native/pads.cpp
-index f78a1f3..df774b2 100644
+index f78a1f3..a34f86a 100644
 --- a/src/platform/native/pads.cpp
 +++ b/src/platform/native/pads.cpp
 @@ -1,3 +1,6 @@
@@ -769,18 +906,19 @@ index f78a1f3..df774b2 100644
  // The controllers: the machine's gamepad (SDL3) and keyboard, presented to the game as a DualShock 2 on port 0 the way the PS2's
  // libpad does (analog mode, two actuators, pressure sensitive mode), reporting what the PS2's report has: the button word
  // (pressed 0), the sticks (0x80 the middle, up 0) and the buttons' pressures (0-255). See native/NATIVE.md for the mapping
-@@ -5,6 +8,10 @@
+@@ -5,6 +8,11 @@
  #include "fixes.h"
  #include "platform/pads.h"
  #include "ui/bindings.h"
 +#ifdef _WIN32
 +#include "../../../native/coop/ChatInput.h"
++#include "coop.h"
 +#include "ui/overlay.h"
 +#endif
  
  #include <SDL3/SDL.h>
  
-@@ -230,6 +237,32 @@ bool g_QuitAsked = false;
+@@ -230,6 +238,34 @@ bool g_QuitAsked = false;
  
  bool WatchPadEvents(void*, SDL_Event* event)
  {
@@ -809,21 +947,48 @@ index f78a1f3..df774b2 100644
 +            menu.Scroll((event->wheel.y>0.f) != (event->wheel.direction==SDL_MOUSEWHEEL_FLIPPED) ? -1 : 1);
 +    }
 +    if (Coop::chatInput.Event(*event)) return true;
++    if (event->type==SDL_EVENT_KEY_DOWN && !event->key.repeat && event->key.scancode==SDL_SCANCODE_SPACE)
++        Coop::PressSkip();
 +#endif
      if (event->type == SDL_EVENT_KEY_DOWN && event->key.scancode > SDL_SCANCODE_UNKNOWN &&
          event->key.scancode < SDL_SCANCODE_COUNT)
      {
-@@ -259,6 +292,9 @@ s32 Platform::Pads::Read(s32 port, s32 slot, u8* data)
+@@ -259,6 +295,34 @@ s32 Platform::Pads::Read(s32 port, s32 slot, u8* data)
      }
  
      SDL_PumpEvents();
 +#ifdef _WIN32
 +    Coop::chatInput.Pumped(Coop::chat.editing ? SDL_GetKeyboardFocus() : nullptr);
++    // Opt-in sweep exercises the same SDL key-down path without desktop input.
++    static const char* test = std::getenv("TWIN_SWEEP_LEVEL") ? std::getenv("TWIN_SKIP_TEST") : nullptr;
++    if (test)
++    {
++        static const double delay = std::atof(test);
++        static uint64_t started = 0;
++        static bool sent = false;
++        if (!Coop::ScenePrompt().count)
++        {
++            started = 0;
++            sent = false;
++        }
++        else if (!sent && delay >= 0)
++        {
++            if (!started) started = SDL_GetTicks();
++            if (SDL_GetTicks()-started >= delay*1000)
++            {
++                sent = true;
++                SDL_Event key{};
++                key.type = SDL_EVENT_KEY_DOWN;
++                key.key.scancode = SDL_SCANCODE_SPACE;
++                WatchPadEvents(nullptr, &key);
++            }
++        }
++    }
 +#endif
      if (g_QuitAsked)
      {
          // Quitting: the saves and settings are written as they're made, so nothing is left to keep
-@@ -282,12 +318,40 @@ s32 Platform::Pads::Read(s32 port, s32 slot, u8* data)
+@@ -282,12 +346,40 @@ s32 Platform::Pads::Read(s32 port, s32 slot, u8* data)
      const bool* state = SDL_GetKeyboardState(nullptr);
      for (int key = 0; key < SDL_SCANCODE_COUNT; key++)
      {
@@ -1709,3 +1874,72 @@ index c065cca..e2c63a6 100644
      if (name != nullptr && g_LastChunk != name)
      {
          g_LastChunk = name;
+diff --git a/src/platform/native/cutsceneskip.cpp b/src/platform/native/cutsceneskip.cpp
+index b7c33f7..3bb010f 100644
+--- a/src/platform/native/cutsceneskip.cpp
++++ b/src/platform/native/cutsceneskip.cpp
+@@ -3,6 +3,10 @@
+ // contributors. The licence's text is native/third_party/twinsanityevolved/LICENSE-TwinsanityEvolved.txt (in the release's
+ // licenses folder). Changed for this port: see the comments marked "Ours".
+ #include "cutsceneskip.h"
++#include "fixes.h"
++#ifdef _WIN32
++#include "coop.h"
++#endif
+
+ #include "game/agentlab.h"
+ #include "game/agentparts.h"
+@@ -1607,7 +1611,7 @@ u32 NoteCutsceneSkipRule()
+
+ u32 CutsceneSkipAsked()
+ {
+-    if (!NativeUi::IsOn(NativeUi::OptionSkipCutscenes) || g_CutsceneOn == 0 || g_Skipping != 0)
++    if (!NativeFixes::SkipCutscenes() || g_CutsceneOn == 0 || g_Skipping != 0)
+     {
+         return 0;
+     }
+@@ -1633,10 +1637,14 @@ u32 CutsceneSkipAsked()
+         return 0;
+     }
+
++#ifdef _WIN32
++    return Coop::SkipScene() ? 1 : 0;
++#else
+     if (!g_Prompted && G_GameController != nullptr && G_GameController->oleg.textLine.text.length == 0)
+     {
+         ShowPrompt();
+     }
+
+     return NativeUi::SkipHoldComplete() ? 1 : 0;
++#endif
+ }
+diff --git a/src/platform/native/fixes.cpp b/src/platform/native/fixes.cpp
+index 8f60975..be33535 100644
+--- a/src/platform/native/fixes.cpp
++++ b/src/platform/native/fixes.cpp
+@@ -102,7 +102,12 @@ f32 WideTvAspect()
+
+ bool SkipCutscenes()
+ {
++#ifdef _WIN32
++    // The co-op build always loads the repaired script exits for Space.
++    return true;
++#else
+     return NativeUi::IsOn(NativeUi::OptionSkipCutscenes);
++#endif
+ }
+
+ // The community mod's "shadows on crates" (wiki: engine/graphics, "Shadows"; tools/materials.py): the characters' shadow only
+diff --git a/src/platform/native/sceneskip.cpp b/src/platform/native/sceneskip.cpp
+index abe93e3..71bcb51 100644
+--- a/src/platform/native/sceneskip.cpp
++++ b/src/platform/native/sceneskip.cpp
+@@ -443,7 +443,7 @@ std::string GiveActorsBack(Takeover& takeover, f32 since, f32 actorSeconds)
+ bool IsSkipRule(const StateBody* body)
+ {
+     const ScriptCondition* condition = body != nullptr ? body->condition : nullptr;
+-    if (condition == nullptr || condition->bits.inverted != 0 || !NativeUi::IsOn(NativeUi::OptionSkipCutscenes))
++    if (condition == nullptr || condition->bits.inverted != 0 || !SkipCutscenes())
+     {
+         return false;
+     }

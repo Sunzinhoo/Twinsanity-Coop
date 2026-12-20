@@ -1,5 +1,6 @@
 #pragma once
 #include "SessionHud.h"
+#include "coop.h"
 #include "game/renderer.h"
 #include "fixes.h"
 #include "NicknameText.h"
@@ -12,6 +13,22 @@
 
 namespace Coop
 {
+struct SessionPortrait
+{
+    NativeUi::OverlayImage face;
+    float width,ratio;
+    static SessionPortrait For(unsigned icon)
+    {
+        using NativeUi::OverlayImage;
+        switch (icon)
+        {
+        case 2: return {OverlayImage::CortexFace,61.f,182.f/257};
+        case 3: return {OverlayImage::NinaFace,51.f,180.f/192};
+        default: return {OverlayImage::CrashFace,56.f,155.f/175};
+        }
+    }
+};
+
 // Keep the lives and rescue clock steady while the name reacts to a hit.
 struct PortraitMotion : RowMotion
 {
@@ -44,21 +61,56 @@ struct PortraitMotion : RowMotion
             y-=5.f*wave+8.f*hop;
             size+=.052f*wave+.105f*hop;
         }
-        auto face=icon==2 ? OverlayImage::CortexFace : icon==3 ? OverlayImage::NinaFace : OverlayImage::CrashFace;
-        float w=std::min(65.f,(icon==2 ? 61.f : icon==3 ? 51.f : 56.f)*size);
-        float h=w*(icon==2 ? 182.f/257 : icon==3 ? 180.f/192 : 155.f/175);
+        auto portrait=SessionPortrait::For(icon);
+        float w=std::min(65.f,portrait.width*size);
+        float h=w*portrait.ratio;
         // Leave space for both portraits during a jump, even with Cortex.
         if (paired && h>46.f) { w*=46.f/h; h=46.f; }
         x=std::clamp(x,w*.5f-13.f,53.f-w*.5f);
         if (paired) y=host ? std::min(y,359.f-h*.5f) : std::max(y,361.f+h*.5f);
-        f.Image(face,x-w/2,y-h/2,w,h,alpha);
+        f.Image(portrait.face,x-w/2,y-h/2,w,h,alpha);
     }
 };
+
+// The native overlay is centred in the window. The disc text is relative
+// to the game picture, which can have either letterbox or pillarbox bars.
+inline void DrawSkipPortraits(NativeUi::OverlayFrame& f,const SkipPrompt& votes,int width,int height)
+{
+    using namespace NativeUi;
+    if (width<=0 || height<=0) { width=1280; height=720; }
+    float aspect=g_WidescreenTv ? NativeFixes::WideTvAspect() : 4.f/3.f;
+    int pw=width,ph=int(width/aspect);
+    if (ph>height) { ph=height; pw=int(height*aspect); }
+    float scale=std::min(width/1280.f,height/720.f);
+    float unit=ph/scale;
+    float right=640.f+((width-pw)/2+pw*votes.Right-width*.5f)/scale;
+    float y=360.f+((height-ph)/2+ph*votes.Y-height*.5f)/scale;
+    f.NoTransform();
+    f.NoClip();
+    for (unsigned i=0;i<votes.count;++i)
+    {
+        auto portrait=SessionPortrait::For(votes.icon[i]);
+        bool lit=votes.accepted[i];
+        float x=right-(votes.count-i-.5f)*votes.SlotHeight*unit;
+        float w=portrait.width*unit*(lit ? .00106f : .00095f);
+        float h=w*portrait.ratio;
+        f.Image(portrait.face,x-w/2,y-h/2,w,h,lit ? 1.f : .62f);
+        if (lit)
+        {
+            BoxStyle mark;
+            mark.fill=Hex(0x58ed82);
+            mark.radius=.0025f*unit;
+            f.Box(x-.023f*unit,y+.030f*unit,.046f*unit,.005f*unit,mark);
+        }
+    }
+}
 
 inline void DrawSession(NativeUi::OverlayFrame& f,int width,int height)
 {
     using namespace NativeUi;
     auto& hud=sessionHud;
+    auto votes=ScenePrompt();
+    if (votes.count) DrawSkipPortraits(f,votes,width,height);
     if (!hud.visible) return;
     if (hud.PartnerFell()) sessionSounds.death.Play();
     // Match display.cpp ViewRect in window pixels, then map to overlay units.

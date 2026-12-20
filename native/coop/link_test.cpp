@@ -125,6 +125,105 @@ static void TestBossCircle()
     std::puts("PASS: boss circle, departure, stale re-entry, dwell, both inside, pause and disconnect");
 }
 
+static void TestSceneVote()
+{
+    SceneVote a,b;
+    assert(!a.Approved(10));
+    a.Accept();
+    assert(!a.Approved(20) && a.Approved(180));
+    a.Begin(2,42,5,7,1);
+    b.Begin(1,42,7,5,3);
+    b.Accept();
+    a.Receive(2,b.local);
+    assert(a.otherIcon==3 && a.local.ack && !a.Approved(500));
+    b.Receive(1,a.local);
+    assert(!b.Approved(800));
+    a.Accept();
+    // Neither a different partner nor a previous visit can acknowledge us.
+    a.Receive(3,{42,7,5,1,1,1});
+    a.Receive(2,{42,6,5,1,1,1});
+    a.Receive(2,{42,7,4,1,1,1});
+    a.Receive(2,{43,7,5,1,1,1});
+    assert(!a.Approved(1000));
+    b.Receive(1,a.local);
+    assert(!b.Approved(1010) && b.Approved(1410));
+    b.repeatUntil=3200;
+    assert(b.Due(1410) && !b.Due(1411) && b.Due(1490));
+    a.Receive(2,b.local);
+    a.Receive(2,{42,7,5,3,0,0});
+    assert(!a.Approved(1500) && a.Approved(1900));
+    assert(!b.Due(3200));
+    a.Begin(2,42,6,8,1);
+    a.Receive(2,b.local);
+    assert(!a.local.ack && !a.local.yes && !a.Approved(3300));
+    std::puts("PASS: solo skip, 2/2 vote, loss, stale visits, duplicates and repeat");
+}
+
+static void TestSyncMode()
+{
+    SyncMode a,b;
+    a.host=true;
+    assert(!a.Due(10) && !b.Due(10));
+    a.offer=true;
+    auto send=[](SyncMode& from,SyncMode& to,U id,uint64_t now) {
+        to.Receive(id,++from.serial,from.Outgoing(now,false,{}),now);
+    };
+    assert(!a.Active(10) && !a.Arrive(42,10));
+    send(a,b,1,20);
+    send(b,a,2,30);
+    assert(a.Active(30) && b.Active(30));
+    assert(a.Arrive(42,50));
+    send(a,b,1,55);
+    assert(a.MissingAtScene()==1 && b.MissingAtScene()==0);
+    for (U t=1000;t<12000;t+=1000) { send(a,b,1,t); send(b,a,2,t+1); }
+    send(b,a,2,12000);
+    assert(a.Tick(2,true,12000)==BossGate::None);
+    send(a,b,1,12005);
+    assert(b.Arrive(42,12010));
+    assert(!b.MissingAtScene());
+    send(b,a,2,12020);
+    assert(!a.MissingAtScene());
+    assert(a.Tick(2,true,12021)==BossGate::Together);
+    // The first release can be lost. Subsequent heartbeats keep its echo.
+    send(a,b,1,12500);
+    assert(b.Tick(1,true,12500)==BossGate::Together);
+    assert(a.Arrive(42,12550));
+    assert(a.MissingAtScene()==1 && !b.MissingAtScene());
+    send(a,b,1,12600);
+    send(b,a,2,12620);
+    assert(a.Tick(2,true,12620)==BossGate::None);
+    assert(b.Arrive(43,12700));
+    send(b,a,2,12750);
+    assert(a.Tick(2,true,12750)==BossGate::None);
+    assert(a.MissingAtScene()==1 && b.MissingAtScene()==1);
+    assert(a.Tick(2,false,20800)==BossGate::Offline);
+    assert(!a.Active(20800));
+    assert(!a.MissingAtScene());
+    a.Enter(77); b.Enter(77);
+    a.field.Bind(2,a.visit,b.visit,0);
+    b.field.Bind(1,b.visit,a.visit,0);
+    send(a,b,1,21000); send(b,a,2,21001);
+    assert(a.field.Fall({1,2,3},21010,SyncMode::Seconds*1000));
+    assert(a.field.TimeLeft(21010)==5000);
+    send(a,b,1,21011);
+    assert(b.field.PartnerDown(21011));
+    b.field.Tick(true,21012);
+    send(b,a,2,26000);
+    assert(a.field.Tick(true,26009)==BossRescue::None);
+    assert(a.field.Tick(true,26010)==BossRescue::Revived);
+    assert(a.field.shield==28010);
+    send(a,b,1,28500); send(b,a,2,28501);
+    assert(a.field.Fall({1,2,3},28510,5000));
+    assert(b.field.Fall({3,2,1},28510,5000));
+    send(a,b,1,28511);
+    assert(b.field.Tick(true,28512)==BossRescue::BothDown);
+    send(b,a,2,28513);
+    assert(a.field.Tick(true,28514,a.PartnerFailed(28514))==BossRescue::BothDown);
+    a.offer=false;
+    assert(!a.Active(28515));
+    std::puts("PASS: host sync, repeated scenes, lost reply, disconnect, 5s revive and double KO");
+}
+
 static void TestBossRescue()
 {
     BossRescue a,b;
@@ -707,6 +806,8 @@ int main()
 {
     TestEffects();
     TestChat();
+    TestSceneVote();
+    TestSyncMode();
     TestBossRescue();
     TestBossGate();
     TestCortexLife();
@@ -819,6 +920,11 @@ int main()
         guest.SendBoss(5110);
         host.SendSkin(2,5110);
         guest.SendSkin(3,5110);
+        host.vote.Begin(h.peer,24,2,8,2);
+        guest.vote.Begin(g.peer,24,8,2,3);
+        guest.vote.Accept();
+        guest.SendVote(5110);
+        host.SendVote(5110);
         host.SendHud({1000,1050,3,2,SessionInfo::Dead},5110);
         guest.SendHud({1020,0,4,3,SessionInfo::Ghost},5110);
         Sleep(30);
@@ -829,6 +935,8 @@ int main()
         assert(guest.hud.Fresh(g.peer,5180) && guest.hud.remote.died==1050 && guest.hud.remote.lives==3);
         assert(host.hud.Fresh(h.peer,5180) && host.hud.remote.icon==3 && host.hud.remote.status==SessionInfo::Ghost);
         std::puts("PASS: signed session HUD in both directions alongside chat and skins");
+        assert(host.vote.local.ack && !host.vote.local.yes && host.vote.otherIcon==3);
+        assert(!guest.vote.local.ack && guest.vote.otherIcon==2);
         assert(host.PeerSkin()==3 && guest.PeerSkin()==2);
         assert(host.Send(a));
         host.SendSkin(0,5181);

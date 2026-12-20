@@ -100,9 +100,12 @@ sealed partial class Launcher
         creator.local=member.local=addr;
         creator.nickname.Text="João_7";
         member.nickname.Text="Bia";
+        bool synchronized=mode=="sync";
+        creator.Find<CheckBox>("SyncMode").IsChecked=synchronized;
         var start=creator.GameProcess();
         bool late=mode=="late", cancel=mode=="cancel";
         Headless(start,Path.Combine(root,"host"),iso,late?23:cancel?6:13,false);
+        if(synchronized) start.EnvironmentVariables["TWIN_HOP"]="wait4,lethal";
         creator.StartHost(start);
         var game=creator.room.Game;
         int original=game.Id;
@@ -140,7 +143,7 @@ sealed partial class Launcher
             creator.Advance();
             Check(creator.room.Published && game.Id==original && !game.HasExited,"automatic join in original process");
             var guest=member.GameSettings(member.pairing.Remote,member.pairing.SessionKey,member.local);
-            Headless(guest,Path.Combine(root,"guest"),iso,8,true);
+            Headless(guest,Path.Combine(root,"guest"),iso,synchronized?13:8,true);
             using(var partner=Process.Start(guest))
             {
                 var errors=partner.StandardError.ReadToEndAsync();
@@ -157,6 +160,13 @@ sealed partial class Launcher
             string hostLog=log.ToString();
             File.WriteAllText(Path.Combine(root,"host/game.log"),hostLog);
             foreach(string line in hostLog.Split('\n').Where(s=>s.Contains("coop:") || s.Contains("game: playing"))) Console.WriteLine(line);
+            if(synchronized)
+            {
+                Check(hostLog.Contains("coop: field down duration=5000") &&
+                      hostLog.Contains("coop: spectating camera") && hostLog.Contains("coop: field revived"),
+                      "host option reaches both games");
+                Console.WriteLine("PASS: launcher sync, spectator and field revival");
+            }
             Check(hostLog.Contains("coop: host started before pairing") && hostLog.Contains("coop: late join activated") &&
                 hostLog.Contains("coop: drew partner") && hostLog.Contains("coop: received"),"host joined without restarting");
             Check(hostLog.Split('\n').Any(s=>s.Contains("coop test: partner tag") && s.Contains("3 letters")),"host sees guest nickname");
@@ -232,6 +242,12 @@ sealed partial class Launcher
             ui.Btn("CopyIP").IsEnabled=true;
             ui.Hint();
             Check(ui.Prepare() && ui.local==vpn && ui.Find<StackPanel>("GuestPane").Visibility==Visibility.Collapsed,"host needs no guest IP");
+            var sync=ui.Find<CheckBox>("SyncMode");
+            Check(sync.Visibility==Visibility.Visible && ui.GameProcess().EnvironmentVariables["CTCOOP_SYNC"]==null,"host default");
+            sync.IsChecked=true;
+            sync.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Check(ui.GameProcess().EnvironmentVariables["CTCOOP_SYNC"]=="1","host sync");
+            Check(new Launcher(ui.folder).Find<CheckBox>("SyncMode").IsChecked==true,"sync preference saved");
             ui.Snapshot("launcher-host");
             ui.ShowSettings(true);
             ui.Find<CheckBox>("SkipIntro").IsChecked=true;
@@ -240,6 +256,8 @@ sealed partial class Launcher
             ui.ShowOpenForTest();
             ui.guest.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(ui.Find<StackPanel>("HostPane").Visibility==Visibility.Collapsed,"guest hides network");
+            Check(sync.Visibility==Visibility.Collapsed && ui.GameProcess().EnvironmentVariables["CTCOOP_SYNC"]==null,"guest follows host");
+            Console.WriteLine("PASS: synchronized mode on host tab only");
             Check(ui.DisplayName=="Jogador 2","default guest nickname");
             ui.nickname.Text="João_7";
             ui.Snapshot("launcher-guest");
@@ -254,7 +272,7 @@ sealed partial class Launcher
                   !GoodIP("26.1") && !GoodIP("27.0.0.1"),"Radmin range");
             Console.WriteLine("PASS: simplified forms, IP validation and Radmin detection");
             ConnectTest(ui.folder,false);
-            if(args.Length>0) PlayTest(args[0],args.Contains("--radmin"),args.Contains("--early")?"early":args.Contains("--cancel")?"cancel":"late");
+            if(args.Length>0) PlayTest(args[0],args.Contains("--radmin"),args.Contains("--sync")?"sync":args.Contains("--early")?"early":args.Contains("--cancel")?"cancel":"late");
             return 0;
         }
         catch(Exception ex){Console.Error.WriteLine(ex);return 1;}

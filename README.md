@@ -11,6 +11,15 @@ Mod experimental para jogar Crash Twinsanity em dupla no Windows x64. Cada pesso
 3. Abram `Jogar-Coop.exe` e escolham seus apelidos. Quem criar a sala pode jogar de imediato e copiar o IP para o parceiro. O outro jogador escolhe **Entrar na sala** e informa o IP recebido.
 4. Durante a partida, **T** abre o chat e **F2** abre o menu da sala. Clique para escolher, use a roda do mouse para navegar e o botão direito para voltar.
 
+## Novidades da v26
+
+- Em **Criar sala**, o anfitrião pode ativar o **Modo sincronizado**. Nas cenas da campanha, quem chega primeiro vê quantos jogadores faltam. O parceiro continua jogando até chegar à mesma cena.
+- Nesse modo, quem cai acompanha o parceiro por 5 segundos e volta perto dele se houver chão seguro. Nas lutas contra chefes, o resgate continua em 10 segundos.
+- Quando aparecer **Espaço para pular**, pressione a tecla uma vez. Solo ou no modo normal, cada jogador pula a própria cena. Nas cenas sincronizadas, os dois precisam votar.
+- Os ícones da votação são os mesmos do HUD de apelidos e acompanham a skin. O traço verde indica quem votou.
+
+Usem a v26 nos dois PCs. O modo sincronizado é experimental. Sigam o mesmo caminho e usem saves com progresso parecido.
+
 ## Novidades da v25
 
 - Nina continua visível ao girar com Neo Cortex. Os dois aparecem durante o ataque, também na tela do parceiro.
@@ -55,7 +64,7 @@ A sincronização é experimental. O progresso da campanha é individual e algum
 
 ## Atualizações
 
-Quem já usa as versões 03 a 17 deve instalar uma vez o arquivo [Update-25.zip](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/download/v25/Update-25.zip) com o jogo e o launcher fechados. Extraia os três arquivos dentro de `CoopOnline` e mantenha a pasta `User`.
+Quem já usa as versões 03 a 17 deve instalar uma vez o arquivo [Update-26.zip](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/download/v26/Update-26.zip) com o jogo e o launcher fechados. Extraia os três arquivos dentro de `CoopOnline` e mantenha a pasta `User`.
 
 A partir da v18, o launcher consulta o GitHub Releases ao abrir. Aguarde o reinício automático se houver uma versão nova. Se começar a usar o launcher durante a consulta, a instalação fica para a próxima abertura. Use a engrenagem para mudar essa preferência ou **Verificar agora**. Sem internet, a versão instalada continua disponível.
 

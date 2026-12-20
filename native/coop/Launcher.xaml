@@ -144,6 +144,34 @@
        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE8C8;" Margin="0,0,8,0"/><TextBlock Text="Copiar IP"/></StackPanel>
       </Button>
      </Grid>
+      <CheckBox Name="SyncMode" Margin="0,16,0,0" Cursor="Hand" AutomationProperties.Name="Modo sincronizado">
+       <CheckBox.Template>
+        <ControlTemplate TargetType="CheckBox">
+         <Border Name="SettingCard" Background="#232940" BorderBrush="#383C55" BorderThickness="1" Padding="16,12" CornerRadius="12">
+          <Grid>
+           <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="60"/></Grid.ColumnDefinitions>
+           <StackPanel>
+            <TextBlock Text="Modo sincronizado" FontWeight="SemiBold" Foreground="White" FontSize="16"/>
+            <TextBlock Text="As cenas esperam a dupla. Resgate em 5 s nas fases e 10 s nos chefes." TextWrapping="Wrap"
+                       Foreground="{StaticResource Muted}" LineHeight="20" Margin="0,5,0,0"/>
+           </StackPanel>
+           <Border Grid.Column="1" Name="Track" Width="46" Height="26" HorizontalAlignment="Right" VerticalAlignment="Center" CornerRadius="13" Background="#525971">
+            <Ellipse Name="Thumb" Width="18" Height="18" Fill="White" HorizontalAlignment="Left" Margin="4,0"/>
+           </Border>
+          </Grid>
+         </Border>
+         <ControlTemplate.Triggers>
+          <Trigger Property="IsChecked" Value="True">
+           <Setter TargetName="Track" Property="Background" Value="#83EBD7"/>
+           <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+           <Setter TargetName="Thumb" Property="Fill" Value="#132F38"/>
+          </Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="SettingCard" Property="BorderBrush" Value="#6E7799"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="SettingCard" Property="BorderBrush" Value="#83EBD7"/></Trigger>
+         </ControlTemplate.Triggers>
+        </ControlTemplate>
+       </CheckBox.Template>
+      </CheckBox>
      </StackPanel>
      <StackPanel Name="GuestPane" Margin="0,13,0,0" Visibility="Collapsed">
       <TextBlock Style="{StaticResource Label}" Text="IP do anfitrião"/>
@@ -160,7 +188,7 @@
        </Button>
       </Grid>
      </StackPanel>
-     <Border Background="#232940" Padding="16,11" CornerRadius="12" Margin="0,16,0,0">
+     <Border Name="RoomStatus" Background="#232940" Padding="16,11" CornerRadius="12" Margin="0,16,0,0">
       <Grid>
        <Grid.ColumnDefinitions><ColumnDefinition Width="41"/><ColumnDefinition/></Grid.ColumnDefinitions>
        <TextBlock Style="{StaticResource Icon}" FontSize="21" VerticalAlignment="Top" Margin="0,3,0,0" Foreground="#80E9D9" Text="&#xE716;"/>

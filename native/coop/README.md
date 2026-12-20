@@ -247,3 +247,17 @@ As linhas Movimento são médias de cinco segundos. O envio conta poses locais c
 - `src/game/ogi.cpp` captura as matrizes antes que DrawOgi as altere. No fim da fila de desenho, DrawPartner usa memória separada e busca o modelo da pose remota entre os modelos carregados do jogador. Assim o giro de um jogador não exige que o outro gire. A última pose dura até três segundos sem dados. A pausa explícita mantém a pose enquanto há confirmação. Um trecho vizinho usa a transformação da passagem somente se o jogo o desenhou nesse quadro. Os bônus continuam restritos ao mesmo trecho ativo.
 - `src/game/commandsgame.cpp` conta coletas locais. A diferença entre contadores sucessivos é aplicada uma vez à fila Wumpa do parceiro. Não há gravação direta em saves.
 - `ui/trail.cpp` atualiza a rede por quadro. `ui/fpscounter.cpp` mostra o estado da conexão independentemente da opção de FPS.
+
+## Pular cenas com Espaço
+
+No Windows, a versão Coop carrega as correções de roteiro do port e aceita um toque de Espaço nas cenas da campanha que têm uma saída de roteiro ou avanço rápido permitido. OLEG desenha o aviso com a fonte do disco. A votação e os nicknames usam os mesmos retratos de Crash, Cortex e Nina em SessionOverlay.h. Os vídeos de abertura continuam separados. O atalho funciona mesmo com a opção original de segurar uma tecla desligada.
+
+Solo e modo normal usam 1/1 local. Em uma cena liberada pelo encontro do modo sincronizado, os dois precisam votar. O pacote autenticado inclui a cena e o par de visitas já confirmado pela sala. Cada lado reenvia o voto e a confirmação, inclusive por um curto período após a saída. A perda breve de sinal não aprova o voto. Se a sessão expirar, é preciso apertar Espaço novamente para pular individualmente.
+
+Para testar com perfis isolados, use HighPath em duas instâncias com TWIN_SWEEP_LEVEL e TWIN_SKIP_TEST em segundos. Deixe essa última variável ausente em um lado para conferir que 1/2 mantém a cena sincronizada e que, no modo normal, só o lado que apertou Espaço pula. O teste link_test.cpp verifica votos antigos, sessões, repetição de pacotes e confirmação dos dois lados.
+
+## Modo sincronizado da sala
+
+Somente o anfitrião define a opção em Criar sala. A preferência é local em `User/sync-mode.txt`. O launcher define `CTCOOP_SYNC=1` só para o processo que cria a sala. O convidado confirma a oferta por mensagens autenticadas da sessão. Sem confirmação, ficam as regras normais. Não há espera por parceiro ausente antes da primeira conexão.
+
+O comando de início de cena compara o trecho do diretor e a sequência de grafos e estados. Cada nova visita exige uma nova confirmação. Só o jogador que chegou vê a contagem na faixa de dicas do jogo. O desenho usa a fonte do disco e preserva o texto e a animação da dica original. O resgate fora dos chefes tem contador próprio de 5 s. A posição de retorno é conferida com a colisão do mapa local. O teste `link_test.cpp` cobre confirmação, repetição, desconexão e queda simultânea. Depois de compilar com `./native/coop/build-launcher.ps1 -Check`, rode `./build/LauncherCheck.exe "caminho-do-disco.iso" --sync` na árvore preparada para testar o launcher com dois jogos e perfis temporários.

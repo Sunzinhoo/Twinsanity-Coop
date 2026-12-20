@@ -1,4 +1,4 @@
-CRASH TWINSANITY  |  COOP ONLINE  |  V25 • GIRO COM CORTEX E INTERAÇÕES
+CRASH TWINSANITY  |  COOP ONLINE  |  V26 • MODO SINCRONIZADO E VOTAÇÃO NAS CENAS
 Windows x64 • port 1.4.1 • dois jogadores • OpenGL
 
 ATUALIZAÇÃO AUTOMÁTICA
@@ -7,7 +7,36 @@ Nos dois PCs, fechem o jogo e abram Jogar-Coop.exe. A partir da v18,
 o launcher instala a versão assinada do GitHub se a atualização ao
 abrir estiver ativa. Deixem a janela aberta até a verificação terminar.
 Se necessário, usem a engrenagem e escolham "Verificar agora".
-Antes de abrir a sala, confiram se os dois launchers mostram Coop v25.
+Antes de abrir a sala, confiram se os dois launchers mostram Coop v26.
+
+PULAR CENAS
+
+Quando aparecer "Espaço para pular", pressione Espaço uma vez.
+Sozinho ou no modo normal, você pula apenas a sua cena.
+No modo sincronizado, os dois precisam votar na cena compartilhada.
+O ícone do anfitrião fica à esquerda e o do convidado à direita.
+O traço verde indica quem já votou. Com 2/2 a cena pula para ambos.
+A opção aparece nas cenas da campanha que permitem pular.
+
+MODO SINCRONIZADO
+
+Antes de abrir a sala, o anfitrião pode ativar "Modo sincronizado"
+na aba Criar sala. O launcher lembra a escolha neste PC. O convidado
+acompanha o modo da sala. Os dois precisam de uma versão compatível.
+
+No mesmo trecho, se um jogador receber um golpe fatal, ele acompanha
+a câmera de quem ficou vivo. Depois de 5 segundos, volta sem perder
+vida. Nos chefes, o resgate continua levando 10 segundos. Para voltar
+perto do parceiro, ele precisa estar no chão e o jogo precisa confirmar
+que há piso ali. Se ele estiver no ar, o jogo tenta o último chão seguro
+de quem caiu. Veículos e personagens ligados mantêm a posição da dupla.
+Se os dois caírem, vale o retorno normal ao checkpoint.
+
+O primeiro jogador que ativar uma cena da campanha aguarda o outro
+chegar à mesma cena. Só quem já chegou vê na faixa inferior quantos
+jogadores faltam. Sigam o mesmo caminho e usem saves com progresso
+parecido. Se a conexão cair durante a espera, a cena é liberada após
+8 segundos sem sinal. Vídeos de abertura e menus continuam individuais.
 
 JOGADORES DA SESSÃO
 

@@ -61,6 +61,7 @@ namespace Coop
 namespace
 {
 Link link;
+Transform syncCamera{};
 Pose local, interpolated;
 PosePlayback playback, companionPlayback;
 Pose localCompanion, companionScratch;
@@ -330,6 +331,9 @@ bool Connect(const char* peer,const char* key,bool guest)
 void Start()
 {
     initialized=true;
+    link.sync.host=!std::getenv("CTCOOP_GUEST");
+    const char* syncSetting=std::getenv("CTCOOP_SYNC");
+    link.sync.offer=link.sync.host && syncSetting && !std::strcmp(syncSetting,"1");
     if (std::getenv("CTCOOP_HOST_CHANNEL") || std::getenv("CTCOOP_PEER"))
     {
         sessionHud.guest=std::getenv("CTCOOP_GUEST")!=nullptr;
@@ -1126,6 +1130,35 @@ static bool FirstPerson(InstanceContext* player)
 
 bool FlightCamera(RenderView* view, ChunkData* chunk, ObjectPlace* eye)
 {
+    if (G_GameController && view==&G_GameController->view && link.sync.Active(uint64_t(MotionTime())))
+    {
+        auto& sync=link.sync;
+        auto* ref=view->cameraObject;
+        auto* camera=ref ? static_cast<InstanceContext*>(ref->object) : nullptr;
+        if (!sync.field.Ghost() && !link.rescue.Ghost() && camera && camera->place && chunk &&
+            chunk->name.string && Area(chunk->name.string)==sync.area)
+            SetRoot(syncCamera,camera->place->matrix);
+        else syncCamera={};
+        if ((sync.field.Ghost() || link.rescue.Ghost()) && chunk && chunk->name.string &&
+            sync.area && sync.area==sync.remote.area && sync.area==Area(chunk->name.string) &&
+            uint64_t(MotionTime())-sync.seen<500 && sync.remote.eye.Valid(true))
+        {
+            Matrix4x4 world{};
+            std::memcpy(&world,&sync.remote.eye,sizeof world);
+            auto right=Skins::Row(world,0),up=Skins::Row(world,1),forward=Skins::Row(world,2);
+            float det=right.Cross(up).Dot(forward);
+            if (std::abs(det-1.f)<.05f && right.Dot(right)<1.1f && up.Dot(up)<1.1f && forward.Dot(forward)<1.1f)
+            {
+                SetPlaceMatrix(eye,&world);
+                eye->SyncPosition();
+                InvertMatrix(&world,4,&view->toCamera);
+                view->forward=*RowOf(&world,2);
+                if (std::getenv("TWIN_SWEEP_LEVEL") && g_RenderedFrames%30==0)
+                    Native::Log("coop: spectating camera %.2f %.2f %.2f",world.m[3][0],world.m[3][1],world.m[3][2]);
+                return true;
+            }
+        }
+    }
     if (!admin.flying || !G_GameController || view!=&G_GameController->view || !g_PlayerInstance) return false;
     auto* player=static_cast<InstanceContext*>(g_PlayerInstance->object);
     if (!FirstPerson(player) || player->chunk!=chunk) return false;
@@ -1972,7 +2005,47 @@ static void ArenaFrame(InstanceContext* player,bool playing,bool connected,uint6
 // their areas, not the current player (some intros swap the player).
 bool DeferBossIntro(const BehaviourRunner* director,int duration)
 {
-    if (!enabled || !director || !director->receivers) return false;
+    // A new director can start before the previous vote's retransmit window ends.
+    if (G_GameController && G_GameController->State()==GameController::StatePlaying)
+        link.vote={};
+    if (!enabled || !director) return false;
+    auto now=uint64_t(MotionTime());
+    if (link.sync.Active(now) && link.sync.peer==link.rx.current.h.session && G_GameController->State()==GameController::StatePlaying &&
+        G_GameController->NextState()==GameController::NoState)
+    {
+        if (introPending) return true;
+        // Key the exact director path and state, including scenes outside the
+        // skip table. Multiple scenes can share a chunk or a parent graph.
+        auto* owner=director->agentNode ? director->agentNode->owner : nullptr;
+        auto* chunk=owner ? owner->chunk : nullptr;
+        U key=chunk && chunk->name.string ? Area(chunk->name.string) : local.h.area;
+        U graph=0,arena=0;
+        for (U i=0;i<=director->depth && i<BehaviourRunner::Levels;++i)
+        {
+            auto* l=director->levels[i];
+            if (!l || !l->graph || l->bits.finished) continue;
+            graph=l->graph->bits.id;
+            U state=l->state ? U(l->state-l->graph->states) : 0;
+            key=((key^graph)*16777619u^state)*16777619u;
+            switch (graph)
+            {
+            case 6669: case 3503: case 4015: case 4509: case 5229: case 5451: case 6185: case 6233: case 5721:
+                for (const auto& site:g_CutsceneSites) if (site.site==graph) arena=Area(site.chunk);
+            }
+        }
+        if (link.sync.Arrive(key ? key : 1,now))
+        {
+            bossIntroArea=arena;
+            introDuration=duration;
+            introPending=true;
+            admin.SetFlight(false);
+            admin.Close();
+            Record("Cena | aguardando parceiro, roteiro=%u",graph);
+            Native::Log("coop: scene waiting graph=%u key=%u",graph,key);
+            return true;
+        }
+    }
+    if (!director->receivers) return false;
     for (U i=0; i<=director->depth && i<BehaviourRunner::Levels; ++i)
     {
         auto* level=director->levels[i];
@@ -2011,6 +2084,83 @@ bool DeferBossIntro(const BehaviourRunner* director,int duration)
     return false;
 }
 
+namespace
+{
+std::atomic<bool> spacePressed{};
+uint64_t lastSkipPoll=0;
+bool skipStarted=false;
+
+U LocalIcon()
+{
+    auto type=G_GameController->progress.play.character;
+    return admin.skin ? U(admin.skin) : type==CharacterCortex ? 2u : type==CharacterNina ? 3u : 1u;
+}
+
+void VoteFrame(uint64_t now)
+{
+    bool pressed=spacePressed.exchange(false);
+    auto& vote=link.vote;
+    auto state=G_GameController ? G_GameController->State() : GameController::NoState;
+    if (state!=GameController::StateWatching)
+    {
+        lastSkipPoll=0;
+        if (state!=GameController::StatePaused)
+        {
+            // Keep acknowledging for a short time if the last reply was lost.
+            if (skipStarted && vote.peer && !vote.repeatUntil) vote.repeatUntil=now+1800;
+            if (!vote.repeatUntil || now>=vote.repeatUntil) vote={};
+            skipStarted=false;
+        }
+    }
+    else if (!skipStarted)
+    {
+        // A brief UDP gap is not a solo session. Require a fresh press if
+        // the synchronized room really dissolved during the movie.
+        if (vote.peer && (!link.sync.Active(now) || vote.peer!=link.sync.peer)) vote={};
+        if (pressed && !chat.editing && !admin.Open() && ScenePrompt().count && !vote.local.yes)
+        {
+            vote.Accept();
+            Native::Log("coop: space vote (%s)",vote.peer ? "duo" : "individual");
+        }
+    }
+    if (enabled && vote.peer) link.SendVote(now);
+}
+}
+
+void PressSkip() { spacePressed.store(true); }
+
+SkipPrompt ScenePrompt()
+{
+    SkipPrompt prompt{};
+    if (!G_GameController || G_GameController->State()!=GameController::StateWatching ||
+        !lastSkipPoll || uint64_t(MotionTime())-lastSkipPoll>200 || skipStarted) return prompt;
+    auto& vote=link.vote;
+    unsigned me=vote.peer && sessionHud.guest ? 1 : 0;
+    prompt.count=vote.peer ? 2 : 1;
+    prompt.icon[me]=LocalIcon();
+    prompt.accepted[me]=vote.local.yes;
+    if (vote.peer)
+    {
+        prompt.icon[1-me]=vote.otherIcon;
+        prompt.accepted[1-me]=vote.local.ack;
+    }
+    return prompt;
+}
+
+// Called only by an actual skip rule or the verified fast-forward path.
+bool SkipScene()
+{
+    if (!G_GameController || G_GameController->State()!=GameController::StateWatching) return false;
+    auto now=uint64_t(MotionTime());
+    if (link.vote.repeatUntil) link.vote={};
+    if (!lastSkipPoll) Native::Log("coop: skip available (%s)",link.vote.peer ? "duo" : "individual");
+    lastSkipPoll=now;
+    if (!link.vote.Approved(now)) return false;
+    if (!skipStarted) Native::Log("coop: skip approved (%s)",link.vote.peer ? "2/2" : "1/1");
+    skipStarted=true;
+    return true;
+}
+
 bool BossIntroPending() { return introPending; }
 
 // Called just before the controller consumes the next state. The director
@@ -2018,16 +2168,33 @@ bool BossIntroPending() { return introPending; }
 // duration is kept here, never a pointer into the script runner.
 void ResumeBossIntro()
 {
-    if (!introPending || link.intro.waiting || G_GameController->State()!=GameController::StatePlaying ||
+    if (!introPending || link.intro.waiting || link.sync.scene.waiting || G_GameController->State()!=GameController::StatePlaying ||
         G_GameController->NextState()!=GameController::NoState) return;
     introPending=false;
+    auto& sync=link.sync;
+    if (sync.lockedEcho && sync.scene.arena && sync.Active(uint64_t(MotionTime())))
+    {
+        link.vote.Begin(sync.peer,sync.scene.arena,sync.scene.visit,sync.lockedEcho,LocalIcon());
+        if (sessionHud.other.data.icon) link.vote.otherIcon=sessionHud.other.data.icon;
+    }
     G_GameController->StartCutscene(introDuration);
+}
+
+unsigned ScenePartnersMissing()
+{
+    if (!enabled || !introPending || !G_GameController ||
+        G_GameController->State()!=GameController::StatePlaying) return 0;
+    // The reconnect panel takes over when heartbeats stop.
+    if (uint64_t(MotionTime())-link.sync.scene.seen>=1500) return 0;
+    return link.sync.MissingAtScene();
 }
 
 BossScreen::Stage BossWaitScreen()
 {
     if (!enabled || !G_GameController || G_GameController->State()!=GameController::StatePlaying)
         return BossScreen::Hidden;
+    if (link.sync.scene.waiting)
+        return uint64_t(MotionTime())-link.sync.scene.seen>=1500 ? BossScreen::Reconnecting : BossScreen::Hidden;
     if (link.intro.waiting)
         return uint64_t(MotionTime())-link.intro.seen>=1500 ? BossScreen::Reconnecting : BossScreen::Entrance;
     return link.boss.waiting ? BossScreen::Combat : BossScreen::Hidden;
@@ -2064,7 +2231,7 @@ bool BossWaiting()
 {
     if (!enabled || !G_GameController) return false;
     // A director may already have swapped the active character or camera.
-    if (introPending || (link.rescue.Ghost() && !SpectatingCortex())) return true;
+    if (introPending || link.sync.field.Ghost() || (link.rescue.Ghost() && !SpectatingCortex())) return true;
     auto& progress=G_GameController->progress;
     auto* player=progress.Instance(progress.play.character);
     const char* name=player && player->chunk ? player->chunk->name.string : nullptr;
@@ -2094,12 +2261,157 @@ static bool forceBossDeath=false,protectRetry=false,restoreGround=false;
 static BossRescue::Point lastGround{};
 static uint64_t groundAt=0;
 
+static BossRescue::Point fieldGround{};
+static bool fieldHasGround=false;
+static bool SyncGrounded(InstanceContext* player)
+{
+    auto* c=g_PlayerCharacter;
+    return c && c->instance==player && player && player->place && c->part &&
+           !c->state.dead && !c->vehicle && !admin.flying &&
+           static_cast<CharacterPart*>(c->part)->flags.onGround;
+}
+
+// Check the local collision mesh as the two maps can have different bridges
+// and crates. Never teleport to an airborne pose or across a map boundary.
+static bool RestoreSpot(InstanceContext* player,BossRescue::Point spot)
+{
+    auto* c=g_PlayerCharacter;
+    if (!c || c->instance!=player || !c->body || c->vehicle || !player->chunk ||
+        !player->place || !BossRescue::Valid(spot)) return false;
+    Vector4 from{spot.x,spot.y+.6f,spot.z,1.f},found{};
+    auto* omit=player;
+    if (!CastHullDown(1.4f,player->chunk,&c->body->standingHull,&from,SurfaceFlags::SolidToPlayerProbes,
+                      SolidOrProjectileNodeKinds,&found,&omit,1) ||
+        !BossRescue::Valid({found.x,found.y,found.z}) || std::abs(found.y-spot.y)>.8f) return false;
+    found.y+=.08f;
+    found.w=1;
+    player->place->SyncPosition();
+    if (!player->place->MoveTo(&found)) return false;
+    QueueObject(player);
+    c->Reset();
+    c->velocity={0,0,0,1};
+    c->verticalBoost=0;
+    c->lastPosition=c->fallStart=found;
+    return true;
+}
+
+static bool ReturnToPartner(InstanceContext* player,uint64_t now)
+{
+    auto& sync=link.sync;
+    const auto& peer=link.rx.current.h;
+    if (!sync.Active(now) || !sync.remote.grounded || now-sync.seen>400 || !peer.count ||
+        !sync.area || sync.area!=peer.area || sync.area!=sync.remote.area ||
+        !player || !player->chunk || !player->chunk->name.string ||
+        Area(player->chunk->name.string)!=peer.area || sync.remote.rescue.down) return false;
+    auto p=sync.remote.rescue.spot;
+    for (int i=0;i<3;++i)
+        if (std::abs(peer.root.m[3][i]-(i==0?p.x:i==1?p.y:p.z))>3.f) return false;
+    return RestoreSpot(player,p);
+}
+
+static bool FieldHit(InstanceContext* player,bool fatal,uint64_t now)
+{
+    auto& sync=link.sync;
+    auto& rescue=sync.field;
+    if (rescue.Ghost() || now<rescue.shield) return true;
+    auto* c=g_PlayerCharacter;
+    if (!fatal || !sync.Active(now) || !c || c->instance!=player || c->state.dead ||
+        !sync.area || !player->chunk || !player->chunk->name.string ||
+        sync.area!=Area(player->chunk->name.string) || !rescue.Compatible(now) ||
+        G_GameController->NextState()!=GameController::NoState || introPending) return false;
+    const auto& p=player->place->position;
+    BossRescue::Point spot=fieldHasGround ? fieldGround : BossRescue::Point{p.x,p.y,p.z};
+    if (!rescue.Fall(spot,now,SyncMode::Seconds*1000)) return false;
+    admin.SetFlight(false);
+    admin.Close();
+    Native::Log("coop: field down duration=%u lives=%u",rescue.local.remaining,G_GameController->progress.counts.lives);
+    Record("Resgate | espectador por 5 s");
+    return true;
+}
+
+static void FieldFrame(InstanceContext* player,bool playing,bool connected,U area,uint64_t now)
+{
+    auto& sync=link.sync;
+    auto& rescue=sync.field;
+    auto* gc=G_GameController;
+    auto* c=g_PlayerCharacter;
+    const auto& peer=link.rx.current.h;
+    auto result=sync.Tick(peer.session,connected,now);
+    if (result!=BossGate::None)
+    {
+        Native::Log("coop: scene released %s after %llu ms",result==BossGate::Together ? "together" : "offline",
+                    static_cast<unsigned long long>(now-sync.scene.began));
+        Record("Cena | %s",result==BossGate::Together ? "dupla pronta" : "desconectado");
+    }
+    bool paused=gc && gc->State()==GameController::StatePaused;
+    bool active=sync.Active(now) && sync.peer==peer.session;
+    bool ready=playing && active && area && gc && c && player && c->instance==player &&
+               player->place && InstanceLive(player);
+    U here=paused ? sync.area : ready ? area : 0;
+    if (here!=sync.area)
+    {
+        fieldHasGround=false;
+        sync.Enter(here);
+    }
+    bool grounded=ready && SyncGrounded(player) && !rescue.Ghost() && !link.rescue.Ghost();
+    if (ready && gc->progress.play.mode!=PlayHealth && !link.boss.waiting)
+    {
+        if (!rescue.Ghost() && !rescue.failed)
+        {
+            if (connected && sync.remote.area==here && sync.remote.visit && !c->state.dead)
+                rescue.Bind(peer.session,sync.visit,sync.remote.visit,0);
+            else if (rescue.peer && now>=rescue.shield && peer.model!=PausedModel) rescue={};
+        }
+        if (grounded && !c->link)
+        {
+            auto p=player->place->position;
+            fieldGround={p.x,p.y,p.z};
+            fieldHasGround=true;
+        }
+        auto outcome=rescue.Tick(connected && !c->state.dead && sync.remote.area==here,now,sync.PartnerFailed(now));
+        if (outcome==BossRescue::Revived)
+        {
+            bool togetherAtEnd=!c->link && ReturnToPartner(player,now);
+            bool safe=togetherAtEnd || (fieldHasGround && !c->link && RestoreSpot(player,fieldGround));
+            Native::Log("coop: field revived where=%s lives=%u",togetherAtEnd ? "partner" : safe ? "ground" : "local",
+                        gc->progress.counts.lives);
+            Record("Resgate | retorno=%s",togetherAtEnd ? "parceiro" : safe ? "solo" : "local");
+        }
+        if (rescue.failed && !c->state.dead && gc->NextState()==GameController::NoState)
+        {
+            auto* ride=c->vehicle;
+            if (ride && (!ride->other || !CallVirtual<u32>(ride->other,ride->other->vtable,Agent::IsCharacterSlot)))
+                return;
+            if (outcome!=BossRescue::None) Native::Log("coop: field failed %s",outcome==BossRescue::BothDown ? "both" : "offline");
+            ContactMessage hit{};
+            ContactMessage::Construct(&hit);
+            hit.point=player->place->position;
+            hit.point.w=0;
+            hit.hitKinds=HitGeneric;
+            hit.damage=100;
+            forceBossDeath=true;
+            c->Contact(&hit,nullptr,0);
+            forceBossDeath=false;
+        }
+    }
+    else if (!paused && (rescue.peer || rescue.failed)) rescue={};
+    if (grounded && !rescue.failed)
+    {
+        auto p=player->place->position;
+        rescue.local.spot={p.x,p.y,p.z};
+    }
+    if (connected) link.SendSync(now,grounded,syncCamera);
+}
+
 bool PreserveLastLife() { return enabled && protectRetry; }
 
 bool InterceptBossHit(InstanceContext* player,bool fatal)
 {
     auto& rescue=link.rescue;
     auto* gc=G_GameController;
+    if (!forceBossDeath && enabled && gc && player && player->place &&
+        gc->State()==GameController::StatePlaying && gc->progress.play.mode!=PlayHealth &&
+        !link.finish.waiting && FieldHit(player,fatal,uint64_t(MotionTime()))) return true;
     if (forceBossDeath || !enabled || !gc || !player || !player->place ||
         gc->State()!=GameController::StatePlaying || !rescue.peer || link.deaths.latched ||
         link.deaths.Pending() || !player->chunk || !player->chunk->name.string ||
@@ -2191,6 +2503,7 @@ static void BossDeathFrame(InstanceContext* player,bool playing,bool connected,u
         auto result=rescue.Tick(connected && !character->state.dead && !deaths.Pending(),now);
         if (result!=BossRescue::None)
         {
+            if (result==BossRescue::Revived && !character->link) ReturnToPartner(player,now);
             const char* why=result==BossRescue::Revived ? "revived" :
                             result==BossRescue::BothDown ? "both down" : "expired";
             Native::Log("coop: ghost %s lives=%u",why,gc->progress.counts.lives);
@@ -2253,7 +2566,7 @@ static void SessionFrame(InstanceContext* player,bool playing,bool connected,uin
     auto* gc=G_GameController;
     hud.visible=(room || enabled) && gc && playing && player;
     hud.paired=connected;
-    const auto& rescue=link.rescue;
+    const auto& rescue=link.sync.field.peer ? link.sync.field : link.rescue;
     hud.reviveMs=connected && !rescue.Ghost() && !rescue.failed && rescue.PartnerDown(now)
         ? rescue.TimeLeft(now) : 0;
     if (hud.visible)
@@ -2261,13 +2574,12 @@ static void SessionFrame(InstanceContext* player,bool playing,bool connected,uin
         // Match Oleg's panel: the internal count includes the current life.
         U count=gc->progress.counts.lives;
         mine.lives=count ? std::min(99u,count-1) : 0;
-        U type=gc->progress.play.character;
-        mine.icon=admin.skin ? U(admin.skin) : type==CharacterCortex ? 2u : type==CharacterNina ? 3u : 1u;
+        mine.icon=LocalIcon();
         if (g_PlayerCharacter && g_PlayerCharacter->instance==player)
         {
             bool dead=g_PlayerCharacter->state.dead;
             if (dead && mine.status!=SessionInfo::Dead) mine.died=U(std::time(nullptr));
-            mine.status=dead ? SessionInfo::Dead : link.rescue.Ghost() ? SessionInfo::Ghost : SessionInfo::Playing;
+            mine.status=dead ? SessionInfo::Dead : rescue.Ghost() ? SessionInfo::Ghost : SessionInfo::Playing;
         }
     }
     if (!connected) return;
@@ -2311,11 +2623,13 @@ void Frame(InstanceContext* player, const char* name, bool playing)
         link.boss.Leave();
         cortex=robot={};
         link.intro.Leave();
+        link.sync.scene.Leave();
+        link.sync.lockedEcho=0;
         link.circle.Clear();
         introPending=false;
         bossIntroArea=0;
     }
-    AdminFrame(player,name,playing && !introPending && !link.rescue.Ghost() && !link.boss.waiting && !link.finish.waiting,uint64_t(MotionTime()));
+    AdminFrame(player,name,playing && !introPending && !link.sync.field.Ghost() && !link.rescue.Ghost() && !link.boss.waiting && !link.finish.waiting,uint64_t(MotionTime()));
     static bool wasEditing;
     if (chat.editing != wasEditing)
     {
@@ -2325,6 +2639,7 @@ void Frame(InstanceContext* player, const char* name, bool playing)
     if (!enabled)
     {
         // An open host room has a launcher mapping before it has a UDP peer.
+        VoteFrame(uint64_t(MotionTime()));
         SessionFrame(player,playing,false,uint64_t(MotionTime()));
         chat.Update(uint64_t(MotionTime()),0,false,playing && room != nullptr);
         return;
@@ -2420,6 +2735,8 @@ void Frame(InstanceContext* player, const char* name, bool playing)
         Native::Log("coop: boss released (%s) after %llu ms",reason,static_cast<unsigned long long>(now-link.boss.began));
     }
     if (connected) link.SendBoss(now);
+    FieldFrame(player,playing,connected,area,now);
+    VoteFrame(now);
     BossDeathFrame(player,playing,connected,now);
     CortexFrame(player,playing,connected,now);
     ArenaFrame(player,playing,connected,now);
@@ -2507,7 +2824,11 @@ void Frame(InstanceContext* player, const char* name, bool playing)
                !peer.count ? "Parceiro sem pose" : now-link.rx.seen > 500 ? "Atraso na rede" :
                !lastDraw || now-lastDraw > 250 ? "Sem desenho recente" :
                now-lastPose > 250 ? "Sem captura local recente" : "Dupla online");
-    status = link.rescue.Ghost() || link.rescue.PartnerDown(now) ? nullptr :
+    static const char* watching[]={"COOP  |  Assistindo ao parceiro", "COOP  |  Voltando em 1 s",
+        "COOP  |  Voltando em 2 s","COOP  |  Voltando em 3 s","COOP  |  Voltando em 4 s","COOP  |  Voltando em 5 s"};
+    status = link.sync.field.Ghost() ? watching[std::min(5u,(link.sync.field.TimeLeft(now)+999)/1000)] :
+             link.sync.scene.waiting ? nullptr :
+             link.rescue.Ghost() || link.rescue.PartnerDown(now) ? nullptr :
              link.circle.Active() || link.intro.waiting ? nullptr :
              link.circle.remote.arena && !link.circle.local.arena && now-link.circle.seen<900 ?
                  "BOSS  |  Parceiro na entrada" :
@@ -2524,6 +2845,7 @@ void Frame(InstanceContext* player, const char* name, bool playing)
              !connected ? "COOP  |  Aguardando parceiro" :
              !same && area && lastDraw && now-lastDraw < 500 ? "COOP  |  Area vizinha" :
              !same ? "COOP  |  Conectado, em outra area ou pausa" :
+             link.sync.Active(now) ? "COOP  |  Modo sincronizado" :
              lastDraw && now-lastDraw < 500 ? "COOP  |  Dupla online" : "COOP  |  Mesma area";
 }
 
@@ -2607,7 +2929,7 @@ bool DrawLocalSkin(InstanceContext* instance,GameOGI* ogi,const Matrix4x4* world
                    const ChunkLights* lights,u32 mode)
 {
     // Capture still ran above this draw call, so the peer keeps seeing the host.
-    if (FirstPerson(instance) || (link.rescue.Ghost() && instance==controlled)) return true;
+    if (FirstPerson(instance) || ((link.rescue.Ghost() || link.sync.field.Ghost()) && instance==controlled)) return true;
     return admin.skin && (enabled || room) && instance && g_PlayerInstance &&
            g_PlayerInstance->object==instance && Skins::Draw(admin.skin,ogi,world,pose,lights,mode);
 }
@@ -2707,7 +3029,7 @@ void DrawPartner()
 {
     ProjectBossRing();
     partnerTag.visible = false;
-    if (link.rescue.PartnerDown(uint64_t(MotionTime()))) return;
+    if (link.rescue.PartnerDown(uint64_t(MotionTime())) || link.sync.field.PartnerDown(uint64_t(MotionTime()))) return;
     if (!playback.Latest().h.count || !controlled || !g_PlayerInstance ||
         g_PlayerInstance->object != controlled || !InstanceLive(controlled))
         return;

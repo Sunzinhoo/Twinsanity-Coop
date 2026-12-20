@@ -15,6 +15,17 @@ bool BossIntroPending();
 void ResumeBossIntro();
 namespace BossScreen { enum Stage { Hidden, Entrance, Reconnecting, Combat }; }
 BossScreen::Stage BossWaitScreen();
+unsigned ScenePartnersMissing();
+struct SkipPrompt
+{
+    // Shared normalized layout for OLEG text and the native HUD portraits.
+    static constexpr float Right=.967f, Y=.959f, SlotHeight=.074f;
+    float TextRight(float aspect) const { return Right-(count*SlotHeight+.007f)/aspect; }
+    unsigned count=0,icon[2]{},accepted[2]{};
+};
+SkipPrompt ScenePrompt();
+void PressSkip();
+bool SkipScene();
 bool BossWaiting();
 bool Fly(InstanceContext* player, float seconds);
 void Fruit(int amount);

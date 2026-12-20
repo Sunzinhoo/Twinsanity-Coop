@@ -2,6 +2,14 @@
 
 Converse em português brasileiro. Ao retomar, identifique se está na distribuição jogável (Jogar-Coop.exe e LEIA-ME.txt), no repositório do mod (prepare.ps1 e coop.patch) ou na árvore preparada do port (native/WINDOWS.md). Confira as alterações locais antes de atualizar arquivos. Não presuma que os dois PCs estão sincronizados.
 
+## Ponto de retomada da v26
+
+- Modo sincronizado opcional somente em Criar sala. O anfitrião configura a sala. Há confirmação pelo protocolo entre os dois jogos, espera nas cenas da campanha e câmera do sobrevivente. O resgate dura 5 s na fase e 10 s nos chefes.
+- Em duas instâncias locais, High Path e a introdução da arena aguardaram os dois. Testados retorno junto do parceiro, retorno no solo anterior com parceiro no ar, queda simultânea, morte normal com modo desligado e os 10 s contra Cortex. Falta percorrer todas as cenas e validar em dois PCs.
+- A faixa de espera usa os componentes de dica do jogo e a fonte do disco. Só aparece para quem chegou à cena. Testada em High Path com duas instâncias locais, alternando quem chegou primeiro.
+- Espaço pula as cenas permitidas da campanha. Solo e sala normal usam 1/1 local. No modo sincronizado os dois precisam votar na mesma visita, com os mesmos retratos dos nicknames do HUD e fonte do disco. Capturas locais de High Path confirmaram Nina e Cortex nos dois lados usando uma janela oculta de teste e skins pré-selecionadas. High Path testado em solo, normal e sincronizado, incluindo um único voto sem liberar a dupla. A introdução do Mecha-Bandicoot avançou com 2/2. Testes de teclado simulados via TWIN_SKIP_TEST e perfis locais. Falta validar em dois PCs e nas demais cenas.
+- Usar a v26 nos dois lados. A atualização preserva os nomes Update-26.zip e Atualizacao-Coop-26.zip com conteúdo idêntico para manter a compatibilidade.
+
 ## Ponto de retomada da v25
 
 - Em CrysCave, o comportamento 2135 recebe os impactos remotos e o 1711 confirma as notas. Em CortThro, o acionamento do interruptor verde usa o comportamento local da fase. O mod evita reenviar as explosões da mesma cadeia. Os dois precisam estar no mesmo trecho carregado.

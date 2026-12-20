@@ -42,6 +42,165 @@ struct Transform
     }
 };
 
+// Signed session extension. Only the host offers this mode. Each peer
+// echoes the other's visit so a delayed packet cannot revive a new life.
+struct SyncMode
+{
+    static constexpr U Kind=0x31434e53, Seconds=5;
+    struct State
+    {
+        U enabled,area,visit,grounded,failed;
+        BossGate::State scene;
+        BossRescue::State rescue;
+        Transform eye;
+    };
+    static_assert(sizeof(State)<=Chat::Limit);
+    U peer=0,serial=0,received=0,visit=0,area=0;
+    uint64_t seen=0,next=0;
+    State remote{};
+    BossGate scene;
+    BossRescue field;
+    bool host=false,offer=false;
+
+    bool Active(uint64_t now) const
+    {
+        return peer && remote.enabled && (!host || offer) && now-seen<8000;
+    }
+    void Receive(U from,U seq,const State& value,uint64_t now)
+    {
+        if (!from || !seq || value.enabled>1 || value.grounded>1 || value.failed>1 ||
+            (value.area && !value.visit) || (from==peer && int32_t(seq-received)<=0)) return;
+        if (from!=peer)
+        {
+            peer=from;
+            scene={};
+            lockedEcho=0;
+            field={};
+            next=0;
+        }
+        if (value.enabled!=remote.enabled || value.visit!=remote.visit) next=0;
+        received=seq;
+        seen=now;
+        remote=value;
+        if (!Active(now)) return;
+        scene.Receive(from,seq,value.scene,now);
+        if (area && value.area==area && value.rescue.remaining<=Seconds*1000)
+            field.Receive(from,seq,value.rescue,now);
+    }
+    bool PartnerFailed(uint64_t now) const
+    {
+        return Active(now) && remote.failed && remote.area==area && remote.visit==field.local.target &&
+               remote.rescue.visit==field.local.target && remote.rescue.target==field.local.visit;
+    }
+    void Enter(U here)
+    {
+        if (here==area) return;
+        area=here;
+        if (!++visit) ++visit;
+        next=0;
+    }
+    bool Due(uint64_t now,bool bossDown=false)
+    {
+        if ((host && !offer) || (!host && !Active(now))) return false;
+        if (now<next && field.next && scene.next) return false;
+        if (!++serial) ++serial;
+        next=now+(bossDown || field.PartnerDown(now) ? 33 : field.Ghost() || scene.waiting ? 65 : 220);
+        field.next=scene.next=next;
+        return true;
+    }
+    State Outgoing(uint64_t now,bool grounded,const Transform& camera) const
+    {
+        State s{};
+        s.enabled=host ? offer : Active(now);
+        if (s.enabled)
+        {
+            s.area=area;
+            s.visit=visit;
+            s.grounded=grounded;
+            s.failed=field.failed;
+            s.rescue=field.local;
+            s.scene=scene.Outgoing();
+            if (!scene.waiting) s.scene.echo=lockedEcho;
+            s.eye=camera;
+        }
+        return s;
+    }
+    // Keep the last acknowledgement after release, even if the other PC
+    // misses it. Never acknowledge the next visit until we reach it too.
+    U lockedEcho=0;
+    bool Arrive(U key,uint64_t now)
+    {
+        if (!Active(now) || scene.peer!=peer) return false;
+        scene.Leave();
+        scene.Arrive(key,peer,now,true);
+        lockedEcho=0;
+        next=0;
+        return scene.waiting;
+    }
+    // In a two-player room only the local arrival can start a notice.
+    // The other player may already be here while our echo is in flight.
+    U MissingAtScene() const
+    {
+        if (!scene.waiting) return 0;
+        const auto& other=scene.remote;
+        bool arrived=other.arena==scene.arena && other.visit &&
+                     (!other.echo || other.echo==scene.visit);
+        return arrived ? 0 : 1;
+    }
+    BossGate::Result Tick(U session,bool connected,uint64_t now)
+    {
+        auto result=scene.Tick(session,connected,now,true);
+        if (result==BossGate::Together) lockedEcho=scene.remote.visit;
+        if (result!=BossGate::None) next=0;
+        return result;
+    }
+};
+
+// A ballot belongs to one acknowledged pair of scene visits. Votes are
+// monotonic within that pair, so duplicate and reordered packets are harmless.
+struct SceneVote
+{
+    static constexpr U Kind=0x31544f56;
+    struct State { U scene,visit,target,icon,yes,ack; };
+    State local{};
+    U peer=0,serial=0,otherIcon=1;
+    bool acknowledged=false;
+    uint64_t next=0,ready=0,repeatUntil=0;
+
+    void Begin(U session,U scene,U visit,U target,U icon)
+    {
+        *this={};
+        peer=session;
+        local={scene,visit,target,icon,0,0};
+    }
+    void Receive(U from,const State& state)
+    {
+        if (!peer || peer!=from || state.scene!=local.scene || state.visit!=local.target ||
+            state.target!=local.visit || state.icon<1 || state.icon>3 || state.yes>1 || state.ack>1) return;
+        otherIcon=state.icon;
+        if (state.yes && !local.ack) { local.ack=1; next=0; }
+        if (local.yes && state.yes && state.ack) acknowledged=true;
+    }
+    void Accept()
+    {
+        local.yes=1;
+        next=0;
+    }
+    bool Approved(uint64_t now)
+    {
+        if (!local.yes || (peer && (!local.ack || !acknowledged))) return false;
+        if (!ready) ready=now+(peer ? 400 : 160);
+        return now>=ready;
+    }
+    bool Due(uint64_t now)
+    {
+        if (!peer || now<next || (repeatUntil && now>=repeatUntil)) return false;
+        next=now+65;
+        if (!++serial) ++serial;
+        return true;
+    }
+};
+
 struct Header
 {
     U magic, session, sequence, area, fruit, model, count, part;
@@ -207,6 +366,8 @@ class Link
         return ok;
     }
 public:
+    SyncMode sync;
+    SceneVote vote;
     SessionInfo hud;
     BossFinish finish;
     BossDeaths deaths;
@@ -298,6 +459,17 @@ public:
         p.h = {kind,session,rx.current.h.session,id,U(text.size())};
         if (!text.empty()) std::memcpy(p.text,text.data(),text.size());
         if (Sign(p,p.mac)) send(fd,reinterpret_cast<const char*>(&p),sizeof p,0);
+    }
+    void SendVote(uint64_t now)
+    {
+        if (vote.peer==rx.current.h.session && vote.Due(now))
+            SendChat(SceneVote::Kind,vote.serial,{reinterpret_cast<const char*>(&vote.local),sizeof vote.local});
+    }
+    void SendSync(uint64_t now,bool grounded,const Transform& camera)
+    {
+        if (!rx.current.h.session || !sync.Due(now,rescue.PartnerDown(now))) return;
+        auto state=sync.Outgoing(now,grounded,camera);
+        SendChat(SyncMode::Kind,sync.serial,{reinterpret_cast<const char*>(&state),sizeof state});
     }
     void SendFinish(uint64_t now)
     {
@@ -403,6 +575,20 @@ public:
                 unsigned diff = 0;
                 for (unsigned j=0; j<sizeof expected; ++j) diff |= expected[j]^msg.mac[j];
                 if (diff) continue;
+                if (h.kind==SceneVote::Kind && h.length==sizeof(SceneVote::State))
+                {
+                    SceneVote::State state;
+                    std::memcpy(&state,msg.text,sizeof state);
+                    vote.Receive(h.sender,state);
+                    continue;
+                }
+                if (h.kind==SyncMode::Kind && h.length==sizeof(SyncMode::State))
+                {
+                    SyncMode::State state;
+                    std::memcpy(&state,msg.text,sizeof state);
+                    sync.Receive(h.sender,h.id,state,now);
+                    continue;
+                }
                 if (h.kind==SessionInfo::Kind && h.length==sizeof(SessionInfo::State))
                 {
                     SessionInfo::State state;
