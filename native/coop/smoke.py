@@ -170,8 +170,69 @@ def check_burst(folder, case):
     print("PASS: remote crate", case)
 
 
+# Level, seconds, actor route, observer route and actor input, in game seconds.
+INTERACTIONS = {
+    "nitro-switch": ("cortthro", 8, "escape,fly:17.74:35.2:9.11:1000", "escape,fly:18:34:6:1000", ""),
+    "crystals": ("tunnel01", 13, "wait2,cryscave,fly:-24.41:15.5:30.75:1000,fly:9.77:7.5:42.8:1000,"
+                 "fly:-18.32:0.2:38.5:1000", "wait1.9,cryscave,fly:-24.41:18:34:1000,fly:9.77:9:46:1000", ""),
+    "plant": ("HighPath", 17, "wait11,fly:1.30:-3.5:31.3:1000", "wait11,fly:3.5:-3.5:30:1000",
+              "10.6-11.4:square;11.7-12:square;13-13.7:square"),
+    "lever": ("HubB", 12, "wait2,fly:21.6:38:3.3:1000", "wait1,fly:20.2:38:1.8:1000", "3.7-4.2:square;5.2-5.6:square"),
+    "worm": ("HubB", 14, "wait.95,fly:9.8:1:-22.55:1000,wait1.38,fly:7.88:3:-22.55:1000",
+             "wait1,fly:8.05:1:-25.5:1000", "4.1-4.3:cross;4.45-4.75:circle"),
+    "boing": ("Beach", 11, "wait2,fly:14.64:8.5:6.55:1000,wait3,fly:16:7:6.55:1000",
+              "wait1,fly:16:7:6.55:1000", ""),
+}
+
+
+def check_interaction(folder, case, actor):
+    source, remote = [(folder / side / "log.txt").read_text(errors="replace")
+                      for side in (actor, "guest" if actor == "host" else "host")]
+    if case == "nitro-switch":
+        for log, role in ((source, "local"), (remote, "parceiro")):
+            assert re.findall(r"coop: crate interruptor-(\w+)", log) == [role]
+            # The wave reaches a second switch. Both end in their metallic slot.
+            assert re.findall(r"coop: nitro switch slot=(\d+)", log) == ["2", "6", "2", "6"]
+            assert log.count("sound check: play 0x13d ") == 1
+            assert log.count("sound check: play 0x16 ") == 16
+            assert "coop: crate parceiro 4 " not in log
+    elif case == "crystals":
+        notes = []
+        for log, role in ((source, "local"), (remote, "parceiro")):
+            hits = re.findall(r"coop: crate cristal-(\w+) \d+ ([-\d/]+)", log)
+            assert hits == [(role, key) for key in ("-195/112/238", "78/49/334", "-147/-12/299")], hits
+            pitches = re.findall(r"sound check: play 0x22e .*?scale ([\d.]+)", log)
+            assert pitches in (["0.900", "1.000", "1.100"], ["1.000", "1.100"]), pitches
+            notes.append(pitches)
+            assert len(re.findall(r"0x22e on voice \d+ sounded [1-9]\d* samples, peak [1-9]", log)) == len(pitches)
+            assert log.count("sound check: play 0x2ef ") == log.count("sound check: play 0x2f1 ") == 1
+        assert notes[0] == notes[1], notes
+    elif case == "boing":
+        sent = re.findall(r"coop: local sound (0x308|0x27) event=(\d+)", source)
+        played = re.findall(r"coop: partner sound (0x308|0x27) event=(\d+) voice=(-?\d+)", remote)
+        assert {s for s, _ in sent} == {"0x308", "0x27"}
+        assert Counter(sent) == Counter((s, n) for s, n, _ in played)
+        for sound, serial, voice in played:
+            after = remote.split(f"coop: partner sound {sound} event={serial} voice={voice}", 1)[1]
+            assert int(voice) >= 0 and re.search(
+                rf"sound check: {sound} on voice {voice} sounded [1-9]\d* samples, peak [1-9]", after)
+    else:
+        events = {"plant": ["planta"], "worm": ["lagarta"], "lever": ["giro", "detonador"]}[case]
+        for log, role in ((source, "local"), (remote, "parceiro")):
+            actual = re.findall(r"coop: crate (planta|lagarta|giro|detonador)-(local|parceiro) ", log)
+            assert actual == [(event, role) for event in events], actual
+            if case == "worm":
+                assert "at (13.18, 0.141, -40.36)" in log
+                assert re.search(r"WORM#\w+ at \(\d+\.\d+, -[12]\.\d+, -3[0-8]\.", log)
+        if case == "lever":
+            assert remote.count("coop: blast 4 emitters=3") == 3
+    print("PASS interaction", case, actor)
+
+
 def main():
     iso = Path(sys.argv[1]).resolve(strict=True)
+    interaction = next((k for k in INTERACTIONS if "--"+k in sys.argv), None)
+    actor = "host" if "--as-host" in sys.argv else "guest"
     spins = "--spins" in sys.argv
     seam = "--seam" in sys.argv
     slides = "--slides" in sys.argv
@@ -248,6 +309,18 @@ def main():
                 env.update(TWIN_SWEEP_LEVEL=r"Levels\Earth\Hub\HubB", TWIN_SWEEP_SECONDS="18")
             if burst.startswith("--chain"):
                 env.update(TWIN_SWEEP_LEVEL=r"Levels\Earth\Hub\HighPath", TWIN_SWEEP_SECONDS="26")
+        if interaction:
+            level, seconds, active, observe, buttons = INTERACTIONS[interaction]
+            env.pop("TWIN_DUMP_FRAMES", None)
+            env.update(TWIN_SWEEP_LEVEL="Levels\\Earth\\Hub\\"+level, TWIN_SWEEP_SECONDS=str(seconds),
+                       TWIN_HOP=active if side == actor else observe, TWIN_PAD_SCRIPT_TIME="1",
+                       TWIN_PAD_SCRIPT=buttons if side == actor else "")
+            if interaction == "worm":
+                env["TWIN_WATCH"] = "earth_worm"
+            if interaction in ("nitro-switch", "crystals"):
+                env["TWIN_SWEEP_LEVEL"] = "Levels\\Earth\\Cavern\\" + level
+            if interaction in ("boing", "nitro-switch", "crystals"):
+                env.update(TWIN_SOUND_CHECK="1", TWINSANITY_AUDIO_WAV=str(home / "mix.wav"))
         log = home / "log.txt"
         with log.open("wb") as out:
             p = subprocess.Popen([str(EXE), "--headless", "--quiet-stubs", "--snapshots", str(home), "--iso", str(iso)],
@@ -278,7 +351,7 @@ def main():
             remote = data.count("coop: drew different models local=0 partner=1")
             print(f"Frames with both players during spins: local={local}, partner={remote}")
             ok &= local > 0 and remote > 0 and "coop: unavailable partner model" not in data
-        if side == "host" and not seam and not audio and not crates and not burst:
+        if side == "host" and not seam and not audio and not crates and not burst and not interaction:
             ok &= "coop: received" in data
     if seam:
         print("Drew across a visible map seam:", neighbour)
@@ -287,6 +360,8 @@ def main():
         check_audio(folder, slides, terrain)
     if crates and ok:
         check_crates(folder)
+    if interaction and ok:
+        check_interaction(folder, interaction, actor)
     if burst and ok:
         check_burst(folder, burst)
     return 0 if ok else 1

@@ -1,5 +1,8 @@
 #pragma once
 #include "SessionHud.h"
+#include "game/renderer.h"
+#include "fixes.h"
+#include "NicknameText.h"
 #include "SessionSounds.h"
 #include "Chat.h"
 #include <cmath>
@@ -9,45 +12,6 @@
 
 namespace Coop
 {
-// NTranced closes both openings of S at HUD size. Use the port's display
-// face just for S, and the bold face for missing accents and underscores.
-inline float SessionName(NativeUi::OverlayFrame& f,const std::string& name,float x,float y,
-                        NativeUi::TextStyle style,float limit)
-{
-    using namespace NativeUi;
-    auto draw=[&](bool paint) {
-        float width=0;
-        for (size_t i=0;i<name.size();)
-        {
-            auto fontFor=[](unsigned char c) {
-                if (c=='S' || c=='s') return OverlayFont::Display;
-                return c>=128 || c=='_' ? OverlayFont::BodyBold : OverlayFont::Session;
-            };
-            auto face=style;
-            face.font=fontFor(name[i]);
-            size_t j=i+1;
-            while (j<name.size() && fontFor(name[j])==face.font) ++j;
-            auto text=name.substr(i,j-i);
-            float dy=0;
-            if (face.font==OverlayFont::Display)
-            {
-                // Match the cap height and baseline of the surrounding letters.
-                dy=.24f*style.size;
-                face.size*=1.32f;
-                std::replace(text.begin(),text.end(),'s','S');
-            }
-            else if (face.font==OverlayFont::BodyBold) face.size*=1.06f;
-            if (paint) f.Text(text,x+width,y+dy,face);
-            width+=OverlayTextWidth(text,face);
-            i=j;
-        }
-        return width;
-    };
-    float w=draw(false);
-    if (w>limit) style.size*=limit/w;
-    return draw(true);
-}
-
 // Keep the lives and rescue clock steady while the name reacts to a hit.
 struct PortraitMotion : RowMotion
 {
@@ -97,9 +61,15 @@ inline void DrawSession(NativeUi::OverlayFrame& f,int width,int height)
     auto& hud=sessionHud;
     if (!hud.visible) return;
     if (hud.PartnerFell()) sessionSounds.death.Play();
-    f.NoClip();
-    float scale=width>0 && height>0 ? std::min(width/1280.f,height/720.f) : 1.f;
-    float edge=width>0 ? 640.f-width/(2*scale) : 0.f;
+    // Match display.cpp ViewRect in window pixels, then map to overlay units.
+    f.NoTransform();
+    if (width<=0 || height<=0) { width=1280; height=720; }
+    float aspect=g_WidescreenTv ? NativeFixes::WideTvAspect() : 4.f/3.f;
+    int picture=int(width/aspect)>height ? int(height*aspect) : width;
+    float scale=std::min(width/1280.f,height/720.f);
+    float edge=640.f+((width-picture)/2-width*.5f)/scale;
+    // Keep the entrance slide inside the picture, including its shadow.
+    f.Clip(edge+.5f/scale,0,(picture-1)/scale,720);
     constexpr float factor=.82f;
     static PortraitMotion portraits[2];
     if (!hud.paired) portraits[1]={};
@@ -126,7 +96,7 @@ inline void DrawSession(NativeUi::OverlayFrame& f,int width,int height)
         title.dropY=1.7f;
         title.dropColour=Hex(0x12091b,.8f);
         float nx=53.f+motion.nameX, ny=y-1.f+motion.nameY;
-        float nameWidth=SessionName(f,person.name,nx,ny,title,119+extra);
+        float nameWidth=SessionName(&f,person.name,nx,ny,title,119+extra);
         if (motion.strike>0.f)
         {
             // Strike through the measured glyph runs, including accents.
@@ -168,5 +138,6 @@ inline void DrawSession(NativeUi::OverlayFrame& f,int width,int height)
         row(hud.guest ? hud.mine : hud.other,387,false);
     }
     f.NoTransform();
+    f.NoClip();
 }
 }

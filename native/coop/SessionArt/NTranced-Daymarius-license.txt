@@ -1,0 +1,6 @@
+The FontStruction “Crash Bandicoot 2: N-Tranced”
+(https://fontstruct.com/fontstructions/show/2303235) by “Daymarius” is
+licensed under a Creative Commons Attribution license
+(http://creativecommons.org/licenses/by/3.0/).
+
+Local HUD adaptation: opened the sides of S and s for legibility. Other outlines unchanged.

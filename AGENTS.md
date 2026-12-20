@@ -2,7 +2,15 @@
 
 Converse em português brasileiro. Ao retomar, identifique se está na distribuição jogável (Jogar-Coop.exe e LEIA-ME.txt), no repositório do mod (prepare.ps1 e coop.patch) ou na árvore preparada do port (native/WINDOWS.md). Confira as alterações locais antes de atualizar arquivos. Não presuma que os dois PCs estão sincronizados.
 
-## Ponto de retomada da v24
+## Ponto de retomada da v25
+
+- Em CrysCave, o comportamento 2135 recebe os impactos remotos e o 1711 confirma as notas. Em CortThro, o acionamento do interruptor verde usa o comportamento local da fase. O mod evita reenviar as explosões da mesma cadeia. Os dois precisam estar no mesmo trecho carregado.
+- O giro com Cortex preserva a terceira parte do modelo 182 (3632610146). O parceiro usa esse mesmo desenho durante o ataque e volta ao acompanhante separado ao terminar. Conferidos 227 quadros com Nina e Cortex nos testes locais, incluindo anfitrião e convidado em ambas as direções e uma partida sem parceiro.
+- Com Nina, o giro com Cortex (modelo 182) usa a rota de ataque da skin 347. Validação local com skin selecionada no teste, sem parceiro e nos dois sentidos com um parceiro. O teste verificou o modelo e o ângulo em movimento.
+- Testados `smoke.py --crystals` e `--nitro-switch` com e sem `--as-host`, usando executável de teste separado. Os dois lados reproduziram as três notas, os sons da plataforma e as 16 explosões. `link_test.cpp` passou. Falta validar em dois PCs.
+- O launcher v25 procura Update-N.zip. Para preservar o salto direto das versões v18 a v24, publique também a cópia idêntica Atualizacao-Coop-N.zip. Ambas usam o mesmo manifesto assinado.
+
+## Histórico da v24
 
 - O launcher grava o último IPv4 de uma conexão bem-sucedida como convidado em User/last-host.txt. O campo continua editável e a conexão exige um clique. O arquivo é local e não deve entrar na distribuição.
 - LauncherCheck testa o preenchimento para LAN e Radmin, a troca de abas, a criação de sala e o tratamento de preferências inválidas ou sem permissão de escrita. O executável do jogo é idêntico ao da v23.
@@ -24,7 +32,7 @@ Converse em português brasileiro. Ao retomar, identifique se está na distribui
 - Uma instalação isolada da v20 detectou a v21 no canal público, baixou os três arquivos da atualização e reiniciou sozinha. Os arquivos instalados coincidiram com o pacote da v21. User, Logs e portable.txt foram preservados. Os testes de reversão e rejeição de manifesto e ZIP adulterados passaram.
 - O mod usa o port 1.4.1 x64 e disco PAL. Cada PC mantém sua partida e seus saves. Preserve habilidades e colisões locais ao mudar skins. O voo em primeira pessoa e o teleporte são exclusivos do anfitrião.
 - A dupla vê o Cortex que acompanha o parceiro. A entrada de chefes usa BossCircle e BossGate. BossRescue controla os 10 segundos. A primeira luta do Cortex e o Mecha-Bandicoot sincronizam dano e ataques. Os impactos continuam locais. Veja as limitações no guia.
-- SessionOverlay.h desenha a lista da sessão, usa Luckiest Guy na letra S, marca o jogador caído em vermelho e mostra o cronômetro só ao sobrevivente. O protocolo HUD1 mantém o campo died para compatibilidade. Preserve a assinatura do manifesto e o formato dos pacotes.
+- SessionOverlay.h desenha a lista da sessão, usa a variante local de N-Tranced na letra S, marca o jogador caído em vermelho e mostra o cronômetro só ao sobrevivente. O protocolo HUD1 mantém o campo died para compatibilidade. Preserve a assinatura do manifesto e o formato dos pacotes.
 - A validação local com duas instâncias PAL cobriu entrada, resgate, morte, retorno, HUD, Cortex e robô. O teste boss_test.py usa perfis isolados também com portable.txt. Falta validar a campanha entre PCs pela VPN e as demais arenas.
 - Para distribuição, use o launcher e o canal assinado. Evite criar pacotes manuais por alteração. Não coloque chaves, logs, dados de jogadores, imagens do disco ou arquivos da instalação no Git.
 

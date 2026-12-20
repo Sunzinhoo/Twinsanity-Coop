@@ -38,6 +38,25 @@ index 0e82718..582ebd6 100644
                  if (folder / name).exists():
                      libraries.append(str(folder / name))
          libraries += host.host_libs()
+diff --git a/src/game/agents.cpp b/src/game/agents.cpp
+index e430967..5720b4d 100644
+--- a/src/game/agents.cpp
++++ b/src/game/agents.cpp
+@@ -23,2 +23,5 @@
+ #include "gameoptions.h"
++#ifdef _WIN32
++namespace Coop { void CreatureEvent(Agent*, unsigned); void NitroSwitchEvent(Agent*); }
++#endif
+ #endif
+@@ -296,2 +299,8 @@ u32 RunAgentEvent(Agent* agent, u32 event, uiptr originator, u32 force, u32 runn
+         QueueStarter(agent, &starter, reinterpret_cast<InstanceContext*>(originator), force, static_cast<u8>(runner));
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++        if (starter == 3812 || starter == 1202)
++            Coop::CreatureEvent(agent, starter);
++        else if (starter == 66 || starter == 68 || starter == 70)
++            Coop::NitroSwitchEvent(agent);
++#endif
+     }
 diff --git a/src/game/behaviours.cpp b/src/game/behaviours.cpp
 index c0094a3..3b0469c 100644
 --- a/src/game/behaviours.cpp
@@ -307,75 +326,90 @@ index eec5481..73b07ab 100644
  
      factory->ClearGivesFlagSlots();
 diff --git a/src/game/commandsnode.cpp b/src/game/commandsnode.cpp
-index a0930a1..3d3062d 100644
+index a0930a1..ce9bdec 100644
 --- a/src/game/commandsnode.cpp
 +++ b/src/game/commandsnode.cpp
-@@ -27,6 +27,10 @@
- #include "game/collision.h"
- #include "game/layout.h"
+@@ -29,2 +29,6 @@
  #include "game/sound.h"
 +#if defined(TWIN_NATIVE) && defined(_WIN32)
 +#include "coop.h"
 +#include "../../native/coop/CrateSignals.h"
 +#endif
  
- #include <utility>
- 
-@@ -819,6 +823,9 @@ void SetBehaviourPriorityCommand::Execute(TimeClock*, BehaviourRunner* runner, B
- void CreateCrateContentsCommand::Execute(TimeClock*, BehaviourRunner* runner, BehaviourLevel*)
- {
+@@ -821,2 +825,5 @@ void CreateCrateContentsCommand::Execute(TimeClock*, BehaviourRunner* runner, Be
      InstanceContext* instance = NodeOf(runner)->owner;
 +#if defined(TWIN_NATIVE) && defined(_WIN32)
 +    Coop::CrateBroken(instance);
 +#endif
      auto* node = static_cast<AgentNode*>(GetGameNode(&instance->nodes, NodeCrate));
-     CreateCrateContents(this, node->agent, instance, runner);
- }
-@@ -1324,6 +1331,10 @@ void DoAnimationCommand::ExecuteOn(GameNode* node)
-                                                                   : agent->properties;
-         u16 animationId;
+@@ -1326,2 +1333,6 @@ void DoAnimationCommand::ExecuteOn(GameNode* node)
          GetObjectAnimationId(&animationId, object, slot);
 +#if defined(TWIN_NATIVE) && defined(_WIN32)
 +        if (instance->nodes.mask & (1u << NodeCrate))
 +            Coop::CrateAnimation(instance, slot, animationId);
 +#endif
          model->SetOgi(ogi, object->header.reactJoints, object->header.exitPoints);
-         OgiAnimator* animator = model->animator;
-         if (animator != nullptr)
-@@ -1619,6 +1630,12 @@ void DoSoundCommand::ExecuteOn(GameNode* node)
-             u32 group = flags.group;
-             f32 played = hasLevel ? level : -1.0f;
+@@ -1621,2 +1632,9 @@ void DoSoundCommand::ExecuteOn(GameNode* node)
              f32 playedScale = hasScale ? scale : -1.0f;
 +#if defined(TWIN_NATIVE) && defined(_WIN32)
++            if (sound==Coop::CrystalSound && Coop::RemoteCrystalNote(instance,playedScale)) return;
 +            Coop::PlayerSound(instance, sound, group, played, playedScale, kept);
 +            // Some crates have no contents. Capture their break cue too.
 +            if (sound == 21 && group == EffectsGroup)
 +                Coop::CrateBroken(instance);
 +#endif
              if (flags.unplaced != 0)
-             {
-                 if (kept == 0)
 diff --git a/src/game/conditionchecks.cpp b/src/game/conditionchecks.cpp
-index f8405b3..8a21fbb 100644
+index f8405b3..b6fd115 100644
 --- a/src/game/conditionchecks.cpp
 +++ b/src/game/conditionchecks.cpp
-@@ -1,3 +1,6 @@
+@@ -1 +1,5 @@
 +#if defined(TWIN_NATIVE) && defined(_WIN32)
 +#include "../../native/coop/CortexBattle.h"
++#include "../../native/coop/CrateSignals.h"
 +#endif
  #include "game/sound.h"
- #include "game/conditions.h"
+@@ -1052,11 +1056,13 @@ f32 GotAnyUserMessageCondition::Check(GameNode* node, BehaviourLevel*, const u32
  
-@@ -2974,6 +2977,9 @@ f32 MeFacingFocusCondition::Check(GameNode* node, BehaviourLevel*, const u32*)
-         return 0.0f;
-     }
+-f32 GotUserMessageEqualsCondition::Check(GameNode* node, BehaviourLevel*, const u32* time)
++f32 GotUserMessageEqualsCondition::Check(GameNode* node, BehaviourLevel* level, const u32* time)
+ {
+     ObjectNode* object = Node(node);
+-    if (static_cast<s32>(*time) < static_cast<s32>(object->messageTime))
+-    {
+-        return 0.0f;
+-    }
+-
+-    return static_cast<f32>(object->MessageWithin(Parameter(), time, window));
++    bool hit = static_cast<s32>(*time) >= static_cast<s32>(object->messageTime) &&
++               object->MessageWithin(Parameter(), time, window);
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    // COM_CAVERN_VIBE_CRYSTAL_ACTIVE consumes message 4 in each playable state.
++    if (Parameter()==4 && level && level->graph && level->graph->bits.id==2135)
++        hit = Coop::CrystalHit(node->owner,hit);
++#endif
++    return YesNo(hit);
+ }
+@@ -1507,5 +1513,11 @@ f32 EdgeNeedsHighJumpCondition::Check(GameNode* node, BehaviourLevel*, const u32
+-f32 PlayerIsCoOpLinkedCondition::Check(GameNode*, BehaviourLevel*, const u32*)
++f32 PlayerIsCoOpLinkedCondition::Check(GameNode* node, BehaviourLevel* level, const u32*)
+ {
+     CharacterMoveBits bits = MoveBits(PlayerPart());
+-    return YesNo(bits.linkedFirst != 0 || bits.linkedSecond != 0);
++    bool linked = bits.linkedFirst != 0 || bits.linkedSecond != 0;
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++    // The alternate path reaches this condition only after a spin with Cortex.
++    if (linked && level && level->graph && level->graph->bits.id==2135)
++        Coop::CrystalHit(node->owner,true);
++#endif
++    return YesNo(linked);
+ }
+@@ -2976,2 +2988,5 @@ f32 MeFacingFocusCondition::Check(GameNode* node, BehaviourLevel*, const u32*)
  
 +#if defined(TWIN_NATIVE) && defined(_WIN32)
 +    Coop::MechaFocus(node->owner,instance,focus.x,focus.z);
 +#endif
      Vector4 position = PlacePosition(node->owner);
-     Vector4 forward = PlaceAxis(node->owner, ZAxis);
-     return AxisAlongWay(forward, position, focus, FocusEyeHeight);
 diff --git a/src/game/gamecontroller.cpp b/src/game/gamecontroller.cpp
 index 8068ac7..c1f2690 100644
 --- a/src/game/gamecontroller.cpp
@@ -1181,7 +1215,7 @@ index e47e120..9c1311f 100644
          {
              break;
 diff --git a/src/platform/native/ui/overlay.cpp b/src/platform/native/ui/overlay.cpp
-index 7778431..8a84998 100644
+index 7778431..702a314 100644
 --- a/src/platform/native/ui/overlay.cpp
 +++ b/src/platform/native/ui/overlay.cpp
 @@ -2,6 +2,14 @@
@@ -1199,12 +1233,25 @@ index 7778431..8a84998 100644
  
  #include "native.h"
  
-@@ -73,6 +81,20 @@ void LoadFonts()
+@@ -73,6 +81,33 @@ void LoadFonts()
      {
          FontFile& font = g_Fonts[face];
          std::string used;
 +#ifdef _WIN32
-+        if (face == static_cast<u32>(OverlayFont::Session))
++        if (face == static_cast<u32>(OverlayFont::SessionS))
++        {
++            // Daymarius, CC BY 3.0. See SessionArt/NTranced-Daymarius-license.txt.
++            static constexpr unsigned char bytes[] = {
++#ifdef TWIN_SYMBOL_SCAN
++0,0
++#else
++#embed "../../../../native/coop/SessionArt/NTranced-Daymarius.ttf"
++#endif
++            };
++            font.data.assign(bytes, bytes + sizeof bytes);
++            used = "NTranced-Daymarius.ttf";
++        }
++        else if (face == static_cast<u32>(OverlayFont::Session))
 +        {
 +            static constexpr unsigned char bytes[] = {
 +#ifdef TWIN_SYMBOL_SCAN
@@ -1220,7 +1267,7 @@ index 7778431..8a84998 100644
          for (const std::string& folder : folders)
          {
              for (const std::string& name : names[face])
-@@ -322,8 +344,92 @@ OverlayFrame& RecordingFrame()
+@@ -322,8 +357,92 @@ OverlayFrame& RecordingFrame()
      return g_Frame;
  }
  
@@ -1314,18 +1361,19 @@ index 7778431..8a84998 100644
      g_Submitted = g_Recording;
  }
 diff --git a/src/platform/native/ui/overlay.h b/src/platform/native/ui/overlay.h
-index fb5dc1c..fb647c7 100644
+index fb5dc1c..02ba9da 100644
 --- a/src/platform/native/ui/overlay.h
 +++ b/src/platform/native/ui/overlay.h
-@@ -35,6 +35,7 @@ enum class OverlayFont : u32
+@@ -35,6 +35,8 @@ enum class OverlayFont : u32
      Display,
      Body,
      BodyBold,
 +    Session,
++    SessionS,
      Count,
  };
  
-@@ -101,6 +102,10 @@ enum class OverlayImage : u32
+@@ -101,6 +103,10 @@ enum class OverlayImage : u32
      MouseMiddle,
      MouseWheelUp,
      MouseWheelDown,

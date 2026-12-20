@@ -17,10 +17,16 @@ try {
     & "$PSScriptRoot\package.ps1" -Output $stage -Strip $strip
     $zip=Join-Path $Output "Atualizacao-Coop-$version.zip"
     Compress-Archive -LiteralPath "$stage\Jogar-Coop.exe","$stage\CrashTwinsanity.exe","$stage\LEIA-ME.txt" -DestinationPath $zip -CompressionLevel Optimal
+    # Existing launchers build the original URL even when skipping versions.
+    $packages=@("Atualizacao-Coop-$version.zip")
+    if([int]$version -ge 25){
+        $packages=@("Update-$version.zip")+$packages
+        Copy-Item -LiteralPath $zip -Destination (Join-Path $Output $packages[0])
+    }
     $message="Twinsanity-Coop-1|$version|$((Get-Item $zip).Length)|$((Get-FileHash $zip -Algorithm SHA256).Hash)"
     $signature=$rsa.SignData([Text.Encoding]::ASCII.GetBytes($message),[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
     "$message|$([Convert]::ToBase64String($signature))" | Set-Content -LiteralPath (Join-Path $Output 'coop.txt') -Encoding ascii
-    $checks=foreach($name in 'CoopOnline.zip',"Atualizacao-Coop-$version.zip",'coop.txt'){
+    $checks=foreach($name in (@('CoopOnline.zip')+$packages+@('coop.txt'))){
         "$((Get-FileHash (Join-Path $Output $name)).Hash)  $name"
     }
     $checks | Set-Content -LiteralPath (Join-Path $Output 'SHA256SUMS.txt') -Encoding ascii

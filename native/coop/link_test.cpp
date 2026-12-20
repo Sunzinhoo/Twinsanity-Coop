@@ -601,6 +601,29 @@ static void TestCrates()
     }
     sender.Reset();
     assert(!sender.LinkedBlast(tnt,tick+1));
+
+    // A note and the hit share a placement. Recover both from a single
+    // resend and never feed a switch back through the wave of explosions.
+    receiver.Reset();
+    receiver.Receive(sender.Pack(4000),4000,hide);
+    CrateKey events[] = {{-195,112,238,CrystalCode}, {-195,112,238,NoteCode},
+                         {78,49,334,CrystalCode}, {78,49,334,NoteCode+1},
+                         {-147,-12,299,CrystalCode}, {-147,-12,299,NoteCode+2},
+                         {142,262,73,NitroSwitchCode}};
+    for (auto key : events)
+    {
+        assert(sender.Add(key,4000));
+        assert(!sender.Add(key,4100));
+    }
+    unsigned count = 0;
+    auto consume = [&](CrateKey key, uint64_t) {
+        assert(count < 7 && events[count] == key);
+        ++count;
+    };
+    receiver.Receive(sender.Pack(4400),4400,consume);
+    receiver.Receive(sender.Pack(4450),4450,consume);
+    assert(count == 7);
+    assert(!sender.LinkedBlast(distant,4450));
 }
 
 static void TestEffects()
@@ -664,6 +687,20 @@ static void TestEffects()
     assert(heard == 2);
     pose.h.root.m[3][0] = 20.f;
     assert(!history.Pack(550,&pose.h.root).events[0].serial);
+
+    // The spring compresses and releases. Its idle vocalization stays local.
+    assert(!history.Add(700,0x30c,1,1));
+    assert(history.Add(700,0x308,-1,-1));
+    assert(history.Add(740,0x27,-1,.72f));
+    pose.sounds=history.Pack(750);
+    queue.Receive(pose,750,60);
+    queue.Receive(pose,755,60);
+    queue.Tick(820,[&](SoundEvent e,float,float,float){
+        if (heard==2) assert(e.id==0x308 && e.pitch==100);
+        else assert(e.id==0x27 && e.pitch==72);
+        ++heard;
+    });
+    assert(heard==4);
 }
 
 int main()

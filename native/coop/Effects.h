@@ -3,12 +3,15 @@
 
 namespace Coop
 {
-// PAL player script one-shots only. A peer cannot select arbitrary samples,
+// PAL EARTH_WORM plays the compression and the pitched release separately.
+inline bool WormEffect(U id) { return id == 0x308 || id == 0x27; }
+
+// PAL movement one-shots only. A peer cannot select arbitrary samples,
 // change the mixer group or request tracked voices.
 inline bool MovementEffect(U id)
 {
     constexpr U KneeSlide = 0x8b;
-    return id == 0x68 || id == 0x85 || id == 0x86 || id == 0x89 || id == 0x8a ||
+    return WormEffect(id) || id == 0x68 || id == 0x85 || id == 0x86 || id == 0x89 || id == 0x8a ||
            id == KneeSlide || id == 0x8e;
 }
 

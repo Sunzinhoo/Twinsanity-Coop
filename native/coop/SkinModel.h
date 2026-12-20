@@ -341,12 +341,23 @@ struct Transition
 };
 Transition localMotion{},peerMotion{};
 
+// PAL 182 packs the spinning player and Cortex into one OGI. The third
+// rigid model follows the same joint as the player throughout the attack.
+bool LinkedSpin(const GameOGI* src)
+{
+    return src->id==182 && src->jointCount==1 && src->rigidModelCount==3 &&
+           src->rigidModelIds && src->rigidModelIds[2]==3632610146u &&
+           src->rigidModels && src->rigidModels[2] &&
+           src->rigidModelJoints && src->rigidModelJoints[2]==0;
+}
+
 bool Draw(int choice,const GameOGI* src,const Matrix4x4* world,const JointMatrices& pose,
           const ChunkLights* lights,u32 mode,bool remote=false)
 {
     auto& state=remote ? peerMotion : localMotion;
     auto* dst=Get(choice);
-    bool spin=src->id==1 && src->jointCount==1 && choice>1;
+    bool linked=choice==3 && LinkedSpin(src);
+    bool spin=linked || (src->jointCount==1 && src->id==1 && choice>1);
     if (!dst || src->id==dst->id || (!spin && !Index(src->id,src->jointCount)) ||
         !pose.start || pose.end!=pose.start+src->jointCount || pose.frame+1<g_RenderedFrames ||
         !G_GameClockController)
@@ -367,6 +378,17 @@ bool Draw(int choice,const GameOGI* src,const Matrix4x4* world,const JointMatric
     output.frame=g_RenderedFrames;
     BlendShapeWeights neutral{};
     DrawOgi(dst,world,&output,&neutral,lights,mode);
+    if (linked)
+    {
+        // Draw only Cortex with the original spin transform. This view borrows
+        // the game's resources and never modifies the shared model or pose.
+        GameOGI companion{};
+        companion.rigidModelCount=1;
+        companion.rigidModelJoints=src->rigidModelJoints+2;
+        companion.rigidModels=src->rigidModels+2;
+        JointMatrices original=pose;
+        DrawOgi(&companion,world,&original,&neutral,lights,mode);
+    }
     return true;
 }
 }

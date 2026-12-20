@@ -1,4 +1,4 @@
-CRASH TWINSANITY  |  COOP ONLINE  |  V24 • ÚLTIMO IP DA SALA
+CRASH TWINSANITY  |  COOP ONLINE  |  V25 • GIRO COM CORTEX E INTERAÇÕES
 Windows x64 • port 1.4.1 • dois jogadores • OpenGL
 
 ATUALIZAÇÃO AUTOMÁTICA
@@ -7,7 +7,7 @@ Nos dois PCs, fechem o jogo e abram Jogar-Coop.exe. A partir da v18,
 o launcher instala a versão assinada do GitHub se a atualização ao
 abrir estiver ativa. Deixem a janela aberta até a verificação terminar.
 Se necessário, usem a engrenagem e escolham "Verificar agora".
-Antes de abrir a sala, confiram se os dois launchers mostram Coop v24.
+Antes de abrir a sala, confiram se os dois launchers mostram Coop v25.
 
 JOGADORES DA SESSÃO
 
@@ -184,7 +184,8 @@ continuam os do personagem da fase. Algumas animações especiais podem
 usar o modelo original. Os modelos vêm do disco PAL de cada jogador.
 Desde a v20, as skins acompanham o movimento do quadril e dos pés nas
 passadas, nos pulos e nas aterrissagens. O giro usa o ângulo do ataque
-do jogo, com uma transição para a próxima animação.
+do jogo, com uma transição para a próxima animação. A Nina continua
+visível durante o giro com Cortex nas duas telas.
 
 TELEPORTE DO ANFITRIÃO
 
@@ -298,8 +299,13 @@ Na areia da praia, você também vê a poeira e as pegadas dele.
 Para conferir, fique parado enquanto seu amigo corre perto de você
 pela areia e entra na água. Depois troquem de lugar.
 
-Cada PC toca os sons do próprio disco. Música, falas,
-inimigos e ambiente continuam locais. Durante pausas, troca de trecho
+Ao quicar na lagarta, seu parceiro também ouve o som do salto.
+Se você der uma pancada de cima, ele vê a lagarta se enterrar e seguir
+o caminho da fase. Quando você derruba a planta carnívora, ela cai
+para o parceiro também.
+
+Cada PC toca os sons do próprio disco. Música, falas e ambiente
+continuam locais. Durante pausas, troca de trecho
 ou falhas na rede, alguns efeitos podem ser descartados.
 
 CAIXAS
@@ -319,8 +325,17 @@ Se o parceiro estiver perto da caixa, a explosão pode matá-lo. O jogo
 avalia a distância e a proteção de cada personagem no próprio PC.
 Os 6 segundos para a caixa voltar contam a partir da explosão.
 
+A caixa verde com ! vira metal e detona as Nitros do trecho carregado
+nos dois jogos. Essa sequência usa as regras da fase, sem o retorno
+das caixas depois de 6 segundos.
+
+Em Cavern Catastrophe, os dois podem tocar os cristais coloridos.
+O parceiro vê o brilho e ouve as notas. A sequência correta aciona
+a plataforma nos dois PCs. Fiquem no mesmo trecho da caverna.
+
 Pule sobre a caixa vermelha com alavanca. Seu parceiro verá a alavanca
 baixar e as Nitros ligadas a ela explodirem do outro lado do vão.
+Se você usar o giro, ele verá a alavanca girar antes de baixar.
 Na trilha com a fileira de seis Nitros, pise na TNT e afaste-se.
 A explosão percorre a fileira nos dois jogos, mesmo se você correr
 para longe. O detonador e as caixas voltam só para quem assistiu.
@@ -399,3 +414,12 @@ As linhas "Cenario" registram quantos objetos próximos receberam o aviso
 em cada etapa da explosão.
 Mantenham a pasta User e portable.txt. Não compartilhem a imagem do disco
 nem a pasta User.
+
+CRÉDITOS DA FONTE DOS APELIDOS
+
+The FontStruction “Crash Bandicoot 2: N-Tranced”
+(https://fontstruct.com/fontstructions/show/2303235) by “Daymarius” is
+licensed under a Creative Commons Attribution license
+(http://creativecommons.org/licenses/by/3.0/).
+
+Local HUD adaptation: opened the sides of S and s for legibility. Other outlines unchanged.

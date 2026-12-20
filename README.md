@@ -11,6 +11,16 @@ Mod experimental para jogar Crash Twinsanity em dupla no Windows x64. Cada pesso
 3. Abram `Jogar-Coop.exe` e escolham seus apelidos. Quem criar a sala pode jogar de imediato e copiar o IP para o parceiro. O outro jogador escolhe **Entrar na sala** e informa o IP recebido.
 4. Durante a partida, **T** abre o chat e **F2** abre o menu da sala. Clique para escolher, use a roda do mouse para navegar e o botão direito para voltar.
 
+## Novidades da v25
+
+- Nina continua visível ao girar com Neo Cortex. Os dois aparecem durante o ataque, também na tela do parceiro.
+- Em Cavern Catastrophe, o parceiro vê o brilho dos cristais coloridos e ouve as notas. A sequência correta aciona a plataforma nos dois jogos.
+- A caixa verde com **!** vira metal e detona as Nitros do trecho carregado, com efeitos e sons. O giro da alavanca do detonador vermelho também aparece para o parceiro.
+- O parceiro ouve o salto na lagarta, vê o percurso dela por baixo da terra após a pancada e vê a planta carnívora cair quando é derrotada.
+- O apelido acima do parceiro fica amarelo, sem fundo e com a mesma fonte do HUD, incluindo o S corrigido. A lista lateral acompanha a área visível do jogo ao redimensionar a janela.
+
+Usem a mesma versão e fiquem no mesmo trecho da fase. Cada PC mantém seu progresso e seus saves. As interações foram testadas com duas instâncias locais.
+
 ## Novidade da v24
 
 Depois de uma conexão bem-sucedida, a aba **Entrar na sala** lembra o IP do anfitrião neste PC. Confira o endereço ou digite outro e clique em **Conectar**. Abrir uma sala ou cancelar uma tentativa mantém o endereço anterior.
@@ -45,7 +55,7 @@ A sincronização é experimental. O progresso da campanha é individual e algum
 
 ## Atualizações
 
-Quem já usa as versões 03 a 17 deve instalar uma vez o arquivo [Atualizacao-Coop-24.zip](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/download/v24/Atualizacao-Coop-24.zip) com o jogo e o launcher fechados. Extraia os três arquivos dentro de `CoopOnline` e mantenha a pasta `User`.
+Quem já usa as versões 03 a 17 deve instalar uma vez o arquivo [Update-25.zip](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/download/v25/Update-25.zip) com o jogo e o launcher fechados. Extraia os três arquivos dentro de `CoopOnline` e mantenha a pasta `User`.
 
 A partir da v18, o launcher consulta o GitHub Releases ao abrir. Aguarde o reinício automático se houver uma versão nova. Se começar a usar o launcher durante a consulta, a instalação fica para a próxima abertura. Use a engrenagem para mudar essa preferência ou **Verificar agora**. Sem internet, a versão instalada continua disponível.
 

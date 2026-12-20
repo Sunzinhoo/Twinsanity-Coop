@@ -37,7 +37,10 @@ class UpdateCheck
         var manifest=File.ReadAllBytes(Path.Combine(stage,"coop.txt"));
         var update=Update.Parse(manifest);
         Require(update.Version==Update.Current);
-        var zip=File.ReadAllBytes(Path.Combine(stage,"Atualizacao-Coop-"+Update.Current+".zip"));
+        Require(Update.PackageName(24)=="Atualizacao-Coop-24.zip" && Update.PackageName(25)=="Update-25.zip");
+        var zip=File.ReadAllBytes(Path.Combine(stage,Update.PackageName(Update.Current)));
+        if(Update.Current>=25)
+            Require(zip.SequenceEqual(File.ReadAllBytes(Path.Combine(stage,"Atualizacao-Coop-"+Update.Current+".zip"))));
         update.Verify(zip);
         Reject(()=>update.Download());
         manifest[Array.IndexOf(manifest,(byte)'|')+1]^=1;

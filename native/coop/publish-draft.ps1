@@ -14,6 +14,10 @@ $tag="v$version"
 $small="Atualizacao-Coop-$version.zip"
 $full='CoopOnline.zip'
 $expected=@{$small=$UpdateHash; $full=$FullHash}
+if($version -ge 25){
+    $small="Update-$version.zip"
+    $expected[$small]=$UpdateHash
+}
 function Get-VerifiedDraft {
     $json=gh api "repos/$repo/releases?per_page=100"
     if ($LASTEXITCODE){throw 'Falha ao consultar releases'}
@@ -26,7 +30,7 @@ function Get-VerifiedDraft {
         }
     }
     foreach ($asset in $draft[0].assets) {
-        if ($asset.name -cnotin @($small,$full,'coop.txt','SHA256SUMS.txt')){throw 'Anexo inesperado'}
+        if ($asset.name -cnotin (@($expected.Keys)+@('coop.txt','SHA256SUMS.txt'))){throw 'Anexo inesperado'}
     }
     foreach ($name in $expected.Keys) {
         $matchesAsset=@($draft[0].assets | Where-Object { $_.name -ceq $name })
@@ -57,7 +61,7 @@ try {
 } finally {$key.Dispose()}
 "$message|$([Convert]::ToBase64String($signature))" | Set-Content -LiteralPath "$stage\coop.txt" -Encoding ascii
 $expected['coop.txt']=(Get-FileHash -LiteralPath "$stage\coop.txt").Hash
-$checks=foreach ($name in $full,$small,'coop.txt'){"$($expected[$name].ToUpperInvariant())  $name"}
+$checks=foreach ($name in (@($expected.Keys) | Sort-Object)){"$($expected[$name].ToUpperInvariant())  $name"}
 $checks | Set-Content -LiteralPath "$stage\SHA256SUMS.txt" -Encoding ascii
 $expected['SHA256SUMS.txt']=(Get-FileHash -LiteralPath "$stage\SHA256SUMS.txt").Hash
 Push-Location "$PSScriptRoot\..\.."

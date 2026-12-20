@@ -406,7 +406,7 @@ struct RemoteCrate
     CrateKey key;
     uint64_t start;
     U fuse, ticks, savedFlags, scenerySteps;
-    bool asleep, drawn;
+    bool asleep, drawn, spinning;
 };
 RemoteCrate remoteCrates[64]{};
 
@@ -419,6 +419,16 @@ int PlayEffect(U id, ChunkData* chunk, const Vector4& position, float volume, fl
     return PlaySoundAtPosition(.75f*volume,pitch,sound,EffectsGroup,chunk,&position,ListenerVoiceKind(),-1);
 }
 
+bool PlacementKey(ObjectNodeBase* object, uint16_t kind, CrateKey& key)
+{
+    const auto& p = object->information.position;
+    auto valid = [](float x) { return std::isfinite(x) && std::abs(x) < 4095.f; };
+    if (!valid(p.x) || !valid(p.y) || !valid(p.z)) return false;
+    auto encode = [](float x) { return int16_t(std::round(x*8)); };
+    key = {encode(p.x),encode(p.y),encode(p.z),kind};
+    return true;
+}
+
 bool IdentifyCrate(InstanceContext* item, CrateKey& key)
 {
     // Sleep releases dynamically spawned instances with an ID. Only level placements are reversible.
@@ -429,12 +439,7 @@ bool IdentifyCrate(InstanceContext* item, CrateKey& key)
     const char* name = node->agent->object->name.string;
     if (!name || !std::strstr(name,"CRATE") || std::strstr(name,"CHECKPOINT") ||
         std::strstr(name,"IRON") || std::strstr(name,"SWITCH")) return false;
-    const auto& p = object->information.position;
-    auto valid = [](float x) { return std::isfinite(x) && std::abs(x) < 4095.f; };
-    if (!valid(p.x) || !valid(p.y) || !valid(p.z)) return false;
-    auto encode = [](float x) { return int16_t(std::round(x*8)); };
-    key = {encode(p.x),encode(p.y),encode(p.z),node->agent->objectId};
-    return true;
+    return PlacementKey(object,node->agent->objectId,key);
 }
 
 void BoxLog(const char* action, CrateKey key, uint64_t elapsed=0)
@@ -485,7 +490,9 @@ bool SetCrateVisual(InstanceContext* item, U slot, bool animate)
     }
     if (!model->animator) return false;
     AnimationSettings settings;
-    ConstructAnimationSettings(slot == WoodBurst ? .9f : 1.f,&settings,anim);
+    // COM_DETONATOR_CRATE_SPUN runs slot 8 at double speed before slot 9.
+    bool spin=node->agent->objectId==DetonatorCrate && slot==SpinDetonator;
+    ConstructAnimationSettings(spin ? 2.f : slot == WoodBurst ? .9f : 1.f,&settings,anim);
     PlayOgiAnimation(model->animator,&settings,OgiAnimator::RootJoint);
     DestroyAnimationSettings(&settings,DestroyOnly);
     return true;
@@ -640,7 +647,7 @@ void RestoreCrates(uint64_t now)
         uint64_t elapsed = now-slot.start;
         if (key.object == DetonatorCrate)
         {
-            if (!slot.ticks && elapsed >= 180)
+            if (!slot.spinning && !slot.ticks && elapsed >= 180)
             {
                 PlayEffect(149,slot.chunk,item->place->position,1.f,1.f);
                 ++slot.ticks;
@@ -688,10 +695,125 @@ void RestoreCrates(uint64_t now)
     }
 }
 
+// The creature scripts own the trail, movement between holes, and death pose.
+// Match the original placement, not the current (moving) position.
+constexpr u16 WormObject = 41, PlantObject = 306;
+constexpr u16 SlamWorm = 3812, KillPlant = 1202;
+bool CreatureKey(Agent* a, U code, CrateKey& key)
+{
+    if (!a || !a->instance || !a->object || !a->object->behaviours.items ||
+        a->instance->flags.released || a->instance->flags.asleep || a->eventFlags.eventsOff) return false;
+    bool worm = code == WormCode;
+    U event = worm ? OnBodyslamAttacked : OnSpinAttacked;
+    if (a->objectId != (worm ? WormObject : PlantObject) || event >= a->object->header.behaviourSlots ||
+        a->object->behaviours.items[event] != (worm ? SlamWorm : KillPlant)) return false;
+    auto* object = static_cast<ObjectNodeBase*>(GetGameNode(&a->instance->nodes,NodeObject));
+    if (!object) return false;
+    // A second hit can be queued after the first death animation has started.
+    auto* r=object->runners[0];
+    if (!worm && r && r->levels[0] && r->levels[0]->graph && r->levels[0]->graph->bits.id==1203) return false;
+    return PlacementKey(object,code,key);
+}
+
+void ReplayCreature(ChunkData* chunk, CrateKey key)
+{
+    Agent* match = nullptr;
+    for (auto* n=chunk->instances->nodes[NodeCreature]; n; n=n->next)
+    {
+        auto* a=static_cast<AgentNode*>(n)->agent;
+        CrateKey candidate;
+        if (!CreatureKey(a,key.object,candidate) || candidate!=key || a->instance->chunk!=chunk) continue;
+        if (match) return;
+        match=a;
+    }
+    if (!match) return;
+    // Queue the local starter directly so RunAgentEvent cannot echo it.
+    const u16 starter = key.object==WormCode ? SlamWorm : KillPlant;
+    StartAgentBehaviour(match,&starter,controlled,0,0);
+    BoxLog(key.object==WormCode ? "lagarta-parceiro" : "planta-parceiro",key);
+}
+
+// A peer hit is consumed once by the crystal's own script. The platform
+// handles particles, correct/wrong order and rockfall locally. A spin can
+// interrupt the note, so reproduce only the notes actually played by the sender.
+struct CrystalInput
+{
+    CrateKey key{};
+    uint64_t expires=0;
+    bool consumed=false;
+    float pitch=0;
+};
+CrystalInput crystalInputs[8]{};
+U RootGraph(const BehaviourRunner* r);
+
+// This switch stays metallic. Let its own script trigger every loaded Nitro,
+// including chains longer than the ten entries available in a pose.
+uint64_t nitroWaveUntil=0;
+bool SwitchKey(Agent* a, CrateKey& key)
+{
+    if (!a || a->objectId!=NitroSwitch || !a->instance || a->instance->flags.released ||
+        a->instance->flags.asleep || !a->object || !a->object->behaviours.items ||
+        a->object->header.behaviourSlots<=OnSpinAttacked || a->eventFlags.eventsOff ||
+        a->object->behaviours.items[OnSpinAttacked]!=70) return false;
+    auto* node=static_cast<ObjectNodeBase*>(GetGameNode(&a->instance->nodes,NodeObject));
+    return node && PlacementKey(node,NitroSwitchCode,key);
+}
+
+void ReplaySwitch(ChunkData* chunk,CrateKey key)
+{
+    Agent* match=nullptr;
+    for (auto* n=chunk->instances->nodes[NodeCrate]; n; n=n->next)
+    {
+        auto* a=static_cast<AgentNode*>(n)->agent;
+        CrateKey candidate;
+        if (!SwitchKey(a,candidate) || candidate!=key || a->instance->chunk!=chunk) continue;
+        if (match) return;
+        match=a;
+    }
+    if (!match) return;
+    const u16 trigger=70;
+    StartAgentBehaviour(match,&trigger,controlled,0,0);
+    BoxLog("interruptor-parceiro",key);
+}
+
 void HideCrate(CrateKey key, uint64_t now)
 {
     auto* chunk = controlled->chunk;
     if (!chunk || !chunk->instances || chunk->flags.state != ChunkShown) return;
+    if (key.object==NitroSwitchCode)
+    {
+        ReplaySwitch(chunk,key);
+        return;
+    }
+    if (key.object>=NoteCode && key.object<NoteCode+3)
+    {
+        float pitch=.9f+.1f*(key.object-NoteCode);
+        key.object=CrystalCode;
+        // A second hit can arrive before an older animation finishes.
+        CrystalInput* latest=nullptr;
+        for (auto& input:crystalInputs)
+            if (input.expires>now && input.key==key &&
+                (!latest || input.expires>=latest->expires)) latest=&input;
+        if (latest) latest->pitch=pitch;
+        return;
+    }
+    if (key.object==CrystalCode)
+    {
+        for (auto& input:crystalInputs)
+            if (input.expires<=now)
+            {
+                input={key,now+CrateResendMs};
+                break;
+            }
+        return;
+    }
+    if (key.object==WormCode || key.object==PlantCode)
+    {
+        ReplayCreature(chunk,key);
+        return;
+    }
+    bool spin = key.object==SpinCode;
+    if (spin) key.object=DetonatorCrate;
     U phase = 0;
     if (key.object >= FuseCode && key.object <= FuseCode+2)
     {
@@ -704,6 +826,18 @@ void HideCrate(CrateKey key, uint64_t now)
     {
         if (!slot.instance) { free = &slot; continue; }
         if (slot.chunk != chunk || slot.key != key) continue;
+        if (slot.spinning && !spin && key.object==DetonatorCrate)
+        {
+            CrateKey current;
+            if (!InstanceLive(slot.instance) || slot.instance->chunk!=chunk ||
+                !IdentifyCrate(slot.instance,current) || current!=key ||
+                !SetCrateVisual(slot.instance,PressDetonator,true)) return;
+            slot.spinning=false;
+            slot.start=now;
+            PlayEffect(147,chunk,slot.instance->place->position,1.f,1.f);
+            BoxLog("detonador-parceiro",key);
+            return;
+        }
         if (!slot.fuse) return;
         if (!phase) Burst(slot,now);
         else if (phase > slot.fuse) Countdown(slot,phase,now);
@@ -731,7 +865,8 @@ void HideCrate(CrateKey key, uint64_t now)
         if (!model || !model->animator || !model->animator->root) return;
         auto* chain = model->animator->root->chain;
         if (chain && chain->main) return; // already pressed by the local player
-        if (!SetCrateVisual(found,PressDetonator,true)) return;
+        if (!SetCrateVisual(found,spin ? SpinDetonator : PressDetonator,true)) return;
+        free->spinning=spin;
         node->agent->eventFlags.eventsOff = 1;
         free->instance = found;
         free->chunk = chunk;
@@ -739,7 +874,7 @@ void HideCrate(CrateKey key, uint64_t now)
         free->start = now;
         free->savedFlags = found->flags.value & HiddenFlags;
         PlayEffect(147,chunk,found->place->position,1.f,1.f);
-        BoxLog("detonador-parceiro",key);
+        BoxLog(spin ? "giro-parceiro" : "detonador-parceiro",key);
         return;
     }
     if (key.object == TntCrate)
@@ -761,12 +896,105 @@ void HideCrate(CrateKey key, uint64_t now)
 }
 }
 
+bool CrystalHit(InstanceContext* item, bool localHit)
+{
+    if (!enabled || !together || !item || !controlled || !InstanceLive(controlled) ||
+        item->chunk!=controlled->chunk || !(item->nodes.mask & (1u<<NodeGenericObject))) return localHit;
+    auto* node=static_cast<ObjectNodeBase*>(GetGameNode(&item->nodes,NodeObject));
+    CrateKey key;
+    if (!node || !PlacementKey(node,CrystalCode,key)) return localHit;
+    auto now=uint64_t(MotionTime());
+    for (auto& input:crystalInputs)
+    {
+        if (input.expires<=now || input.key!=key) continue;
+        if (input.pitch && item->place)
+        {
+            // The listener may still be moving into the cave. Use the same bank
+            // and pitch without distance attenuation if spatial playback fails.
+            auto kind=ListenerVoiceKind();
+            if (PlaySoundByIdAt(1.f,input.pitch,CrystalSound,EffectsGroup,item->chunk,
+                                &item->place->position,kind,-1) ||
+                PlaySoundById(.75f,input.pitch,CrystalSound,EffectsGroup,kind,-1))
+                input.pitch=0;
+        }
+        if (!input.consumed)
+        {
+            input.consumed=true;
+            // A crystal can become active several frames after the packet.
+            // Cover the native cue from the actual hit, not packet arrival.
+            input.expires=now+CrateResendMs;
+            BoxLog("cristal-parceiro",key);
+            return true;
+        }
+    }
+    if (localHit && crateStream.Add(key,now)) BoxLog("cristal-local",key);
+    return localHit;
+}
+
+bool RemoteCrystalNote(InstanceContext* item, float pitch)
+{
+    if (!enabled || !together || !item || !controlled || !InstanceLive(controlled) ||
+        item->chunk!=controlled->chunk || !(item->nodes.mask & (1u<<NodeGenericObject))) return false;
+    auto* node=static_cast<ObjectNodeBase*>(GetGameNode(&item->nodes,NodeObject));
+    CrateKey key;
+    if (!node || !node->runners[0] || RootGraph(node->runners[0])!=1711 ||
+        !PlacementKey(node,CrystalCode,key)) return false;
+    auto now=uint64_t(MotionTime());
+    for (const auto& input:crystalInputs)
+        if (input.consumed && input.expires>now && input.key==key) return true;
+    if (crateStream.Local(key,now))
+    {
+        key.object=uint16_t(NoteCode+(pitch<.95f ? 0 : pitch>1.05f ? 2 : 1));
+        crateStream.Add(key,now);
+    }
+    return false;
+}
+
+void NitroSwitchEvent(Agent* a)
+{
+    if (!enabled || !together || !controlled || !InstanceLive(controlled) || !a ||
+        !a->instance || a->instance->chunk!=controlled->chunk) return;
+    CrateKey key;
+    auto now=uint64_t(MotionTime());
+    // The wave can hit a second switch in the same chunk on both PCs.
+    if (now>=nitroWaveUntil && SwitchKey(a,key) && crateStream.Add(key,now))
+        BoxLog("interruptor-local",key);
+}
+
+void CreatureEvent(Agent* a, unsigned starter)
+{
+    if (!enabled || !together || !controlled || !a || !a->instance ||
+        !InstanceLive(controlled) || a->instance->chunk!=controlled->chunk) return;
+    CrateKey key;
+    U code=starter==SlamWorm ? WormCode : PlantCode;
+    if (CreatureKey(a,code,key) && crateStream.Add(key,uint64_t(MotionTime())))
+        BoxLog(code==WormCode ? "lagarta-local" : "planta-local",key);
+}
+
 void CrateAnimation(InstanceContext* item, unsigned slot, unsigned anim)
 {
     CrateKey key;
-    if (!enabled || !together || !controlled || !InstanceLive(controlled) || !item || !item->chunk || item->chunk != controlled->chunk ||
-        !IdentifyCrate(item,key)) return;
-    if (key.object == DetonatorCrate && slot == PressDetonator && anim != NoAnimationId)
+    if (!enabled || !together || !controlled || !InstanceLive(controlled) || !item || !item->chunk ||
+        item->chunk != controlled->chunk) return;
+    if (slot==2 || slot==6)
+    {
+        auto* n=static_cast<AgentNode*>(GetGameNode(&item->nodes,NodeCrate));
+        if (n && n->agent && n->agent->objectId==NitroSwitch)
+        {
+            // Slot 6 is immediately followed by TriggerAllNitroCrates.
+            if (slot==6) nitroWaveUntil=uint64_t(MotionTime())+CrateResendMs;
+            if (std::getenv("TWIN_SWEEP_LEVEL")) Native::Log("coop: nitro switch slot=%u",slot);
+            return;
+        }
+    }
+    if (!IdentifyCrate(item,key)) return;
+    if (key.object == DetonatorCrate && slot == SpinDetonator && anim != NoAnimationId)
+    {
+        auto signal=key;
+        signal.object=SpinCode;
+        if (crateStream.Add(signal,uint64_t(MotionTime()))) BoxLog("giro-local",key);
+    }
+    else if (key.object == DetonatorCrate && slot == PressDetonator && anim != NoAnimationId)
     {
         if (crateStream.Add(key,uint64_t(MotionTime()))) BoxLog("detonador-local",key);
     }
@@ -790,6 +1018,7 @@ void CrateBroken(InstanceContext* instance)
         !IdentifyCrate(instance,key)) return;
     if (key.object == DetonatorCrate) return;
     auto now = uint64_t(MotionTime());
+    if (key.object == NitroCrate && now<nitroWaveUntil) return;
     if (key.object == NitroCrate && !crateStream.LinkedBlast(key,now))
     {
         // Beach runs a scripted Nitro explosion well away from the player.
@@ -2121,6 +2350,8 @@ void Frame(InstanceContext* player, const char* name, bool playing)
     if (switched)
     {
         crateStream.Reset();
+        for (auto& input:crystalInputs) input={};
+        nitroWaveUntil=0;
         outgoing.Clear();
         local.h.count = 0;
         localCompanion.h.count=0;
@@ -2232,7 +2463,11 @@ void Frame(InstanceContext* player, const char* name, bool playing)
     }
     UpdateCompanion(peer,paused,ms,now);
     if (!same || !together || !recent || before.session != peer.session)
+    {
         crateStream.Reset();
+        for (auto& input:crystalInputs) input={};
+        nitroWaveUntil=0;
+    }
     if (same && changed && peer.count)
         crateStream.Receive(link.rx.current.crates,now,HideCrate);
     if (switched || !same || !together || !peer.count || interval > 500 || before.session != peer.session)
@@ -2294,7 +2529,19 @@ void Frame(InstanceContext* player, const char* name, bool playing)
 
 void PlayerSound(InstanceContext* instance, unsigned id, unsigned group, float volume, float pitch, int last)
 {
-    if (!enabled || !together || !instance || instance != controlled || group != EffectsGroup || last != -1) return;
+    if (!enabled || !together || !instance || !controlled || last != -1) return;
+    if (WormEffect(id))
+    {
+        // The PAL script uses group 3 on the spring, not the player's effects group.
+        // Other actors also use 0x27. Never relay their sounds or an idle worm.
+        if (group != MovieGroup || !InstanceLive(controlled) || instance->chunk != controlled->chunk || !instance->place || !controlled->place) return;
+        auto* node = static_cast<AgentNode*>(GetGameNode(&instance->nodes,NodeCreature));
+        if (!node || !node->agent || node->agent->objectId != WormObject) return;
+        const auto& p = controlled->place->position;
+        const auto& q = instance->place->position;
+        if (std::abs(p.x-q.x)>2.f || std::abs(p.z-q.z)>2.f || std::abs(p.y-q.y)>4.f) return;
+    }
+    else if (instance != controlled || group != EffectsGroup) return;
     U serial = outgoing.Add(uint64_t(MotionTime()), id, volume, pitch);
     if (!serial) return;
     ++stats.sounds;
@@ -2487,8 +2734,10 @@ void DrawPartner()
 
     if (!DrawRemotePose(chunk,ogi,display,nullptr,now)) return;
     const auto& extra=companionPlayback.Latest().h;
-    bool drawn=false;
-    if (extra.count && extra.session==display.h.session && extra.area==display.h.area)
+    // The embedded Cortex replaces the separate companion for this pose.
+    // Keep receiving the latter so it can resume on the first non-spin frame.
+    bool drawn=Skins::LinkedSpin(ogi);
+    if (!drawn && extra.count && extra.session==display.h.session && extra.area==display.h.area)
     {
         if (auto* model=CortexModel(false))
             drawn=DrawRemotePose(chunk,model,companionPlayback.At(ms,companionScratch),&display.h.root,now);

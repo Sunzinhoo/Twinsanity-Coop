@@ -14,7 +14,7 @@ using System.Windows;
 
 internal sealed class Update
 {
-    internal const int Current=24;
+    internal const int Current=25;
     const string Releases="https://github.com/Sunzinhoo/Twinsanity-Coop/releases/";
     const string LauncherFile="Jogar-Coop.exe", Helper="Update.exe", StagePrefix=".coop-update-";
     static readonly string[] Files={"LEIA-ME.txt","CrashTwinsanity.exe",LauncherFile};
@@ -76,11 +76,15 @@ internal sealed class Update
         return update;
     }
     internal static Update Latest() { return Parse(Fetch("latest/download/coop.txt",2048)); }
+    internal static string PackageName(int version)
+    {
+        return (version>=25 ? "Update-" : "Atualizacao-Coop-")+version.ToString(CultureInfo.InvariantCulture)+".zip";
+    }
     internal void Download()
     {
         if(Version<=Current) throw new InvalidDataException();
         string tag=Version.ToString(CultureInfo.InvariantCulture);
-        Verify(Fetch("download/v"+tag+"/Atualizacao-Coop-"+tag+".zip",size));
+        Verify(Fetch("download/v"+tag+"/"+PackageName(Version),size));
     }
     internal void Verify(byte[] bytes)
     {
