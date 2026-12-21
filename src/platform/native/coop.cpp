@@ -1,6 +1,7 @@
 #ifdef _WIN32
 #include "coop_link.h"
 #include "coop.h"
+#include "../../../native/coop/FieldLanding.h"
 #include "../../../native/coop/PartnerTag.h"
 #include "../../../native/coop/SessionSounds.h"
 #include "../../../native/coop/BossRingView.h"
@@ -124,7 +125,7 @@ void OpenReport(bool guest)
                   guest ? L"Parceiro" : L"Host",GetCurrentProcessId());
     report = _wfopen(path, L"wbx");
     if (!report) Native::Log("coop: could not create session log");
-    Record("Coop 23 | %s | %s | %04d-%02d-%02d", guest ? "Parceiro" : "Host",
+    Record("Coop 28 | %s | %s | %04d-%02d-%02d", guest ? "Parceiro" : "Host",
            std::getenv("CTCOOP_RADMIN_IP") ? "Radmin" : "LAN/VPN", t.wYear,t.wMonth,t.wDay);
 }
 
@@ -2261,8 +2262,7 @@ static bool forceBossDeath=false,protectRetry=false,restoreGround=false;
 static BossRescue::Point lastGround{};
 static uint64_t groundAt=0;
 
-static BossRescue::Point fieldGround{};
-static bool fieldHasGround=false;
+static FieldLanding landing;
 static bool SyncGrounded(InstanceContext* player)
 {
     auto* c=g_PlayerCharacter;
@@ -2309,6 +2309,90 @@ static bool ReturnToPartner(InstanceContext* player,uint64_t now)
     return RestoreSpot(player,p);
 }
 
+// Ignore unsupported edges and damage surfaces, including death planes.
+static bool FieldFloor(ChunkData* chunk,BossRescue::Point p,float& height)
+{
+    Vector4 from{p.x,p.y+.6f,p.z,1},to{p.x,p.y-.8f,p.z,1},hit{};
+    CollisionHit tri{};
+    if (!GetCollisionCheck(chunk,&from,&to,SurfaceFlags::SolidToPlayerProbes,nullptr,&hit,&tri) ||
+        tri.surface>=128 || tri.surface>=g_CollisionSurfaces.count || !std::isfinite(hit.y)) return false;
+    auto& surface=g_CollisionSurfaces.surfaces[tri.surface];
+    if (surface.flags.sendsContactMessageToPlayer && surface.contact.damage) return false;
+    height=hit.y;
+    return true;
+}
+
+static bool FieldSpot(CharacterAgent* c,BossRescue::Point p,Vector4& target)
+{
+    auto* actor=c->instance;
+    float floor;
+    if (!c->body || !BossRescue::Valid(p) || !FieldFloor(actor->chunk,p,floor)) return false;
+    for (auto offset : {BossRescue::Point{.28f,0,0},{-.28f,0,0},{0,0,.28f},{0,0,-.28f}})
+    {
+        float y;
+        if (!FieldFloor(actor->chunk,{p.x+offset.x,floor,p.z+offset.z},y) || std::abs(y-floor)>.25f)
+            return false;
+    }
+    Vector4 from{p.x,floor+.6f,p.z,1};
+    if (!CastHullDown(1.4f,actor->chunk,&c->body->standingHull,&from,SurfaceFlags::SolidToPlayerProbes,
+                      SolidOrProjectileNodeKinds,&target,&actor,1) ||
+        !BossRescue::Valid({target.x,target.y,target.z}) || std::abs(target.y-floor)>.25f) return false;
+    target.y+=.08f;
+    target.w=1;
+    return true;
+}
+
+static void PlaceOnField(CharacterAgent* c,Vector4 target)
+{
+    auto* actor=c->instance;
+    actor->place->SyncPosition();
+    if (actor->place->MoveTo(&target)) QueueObject(actor);
+    c->Reset();
+    c->velocity={0,0,0,1};
+    c->verticalBoost=0;
+    c->lastPosition=c->fallStart=actor->place->position;
+}
+
+static bool PlaceFieldPair(CharacterAgent* c,BossRescue::Point p)
+{
+    Vector4 lead{},tail{};
+    if (c->vehicle || !FieldSpot(c,p,lead)) return false;
+    CharacterAgent* other=nullptr;
+    if (auto* pair=c->link)
+    {
+        if (!pair->bits.leader || pair->bits.state!=CharacterLink::StateTied) return false;
+        other=pair->Second();
+        if (!other || !other->link || other->link->Leader()!=c || other->state.dead || other->vehicle ||
+            !other->instance || !InstanceLive(other->instance) || !other->instance->place ||
+            other->instance->chunk!=c->instance->chunk) return false;
+        auto* place=c->instance->place;
+        RotateAndTranslate(place);
+        const auto& facing=*RowOf(&place->matrix,2);
+        if (!FieldSpot(other,{lead.x-1.3f*facing.x,lead.y,lead.z-1.3f*facing.z},tail) ||
+            std::abs(lead.y-tail.y)>.4f) return false;
+    }
+    PlaceOnField(c,lead);
+    if (other)
+    {
+        PlaceOnField(other,tail);
+        other->link->swingPosition=other->instance->place->position;
+        other->link->swingVelocity={0,0,0,1};
+    }
+    return true;
+}
+
+static void FieldCheckpoint(GameController* gc,const char* reason)
+{
+    landing={};
+    link.sync.field={};
+    link.sync.next=0;
+    if (gc->NextState()==GameController::NoState && gc->RequestRestart(EntryCheckpoint))
+    {
+        Native::Log("coop: field checkpoint reason=%s lives=%u",reason,gc->progress.counts.lives);
+        Record("Resgate | retorno=checkpoint | motivo=%s",reason);
+    }
+}
+
 static bool FieldHit(InstanceContext* player,bool fatal,uint64_t now)
 {
     auto& sync=link.sync;
@@ -2320,11 +2404,14 @@ static bool FieldHit(InstanceContext* player,bool fatal,uint64_t now)
         sync.area!=Area(player->chunk->name.string) || !rescue.Compatible(now) ||
         G_GameController->NextState()!=GameController::NoState || introPending) return false;
     const auto& p=player->place->position;
-    BossRescue::Point spot=fieldHasGround ? fieldGround : BossRescue::Point{p.x,p.y,p.z};
+    BossRescue::Point spot{p.x,p.y,p.z};
     if (!rescue.Fall(spot,now,SyncMode::Seconds*1000)) return false;
+    landing.fall=now;
     admin.SetFlight(false);
     admin.Close();
-    Native::Log("coop: field down duration=%u lives=%u",rescue.local.remaining,G_GameController->progress.counts.lives);
+    Native::Log("coop: field down duration=%u lives=%u paired=%u vehicle=%u at %.2f %.2f %.2f",
+                rescue.local.remaining,G_GameController->progress.counts.lives,c->link!=nullptr,
+                c->vehicle ? c->vehicle->Kind() : 0,p.x,p.y,p.z);
     Record("Resgate | espectador por 5 s");
     return true;
 }
@@ -2355,7 +2442,7 @@ static void FieldFrame(InstanceContext* player,bool playing,bool connected,U are
     U here=paused ? sync.area : ready ? area : 0;
     if (here!=sync.area)
     {
-        fieldHasGround=false;
+        landing={};
         sync.Enter(here);
     }
     bool grounded=ready && SyncGrounded(player) && !rescue.Ghost() && !link.rescue.Ghost();
@@ -2367,26 +2454,65 @@ static void FieldFrame(InstanceContext* player,bool playing,bool connected,U are
                 rescue.Bind(peer.session,sync.visit,sync.remote.visit,0);
             else if (rescue.peer && now>=rescue.shield && peer.model!=PausedModel) rescue={};
         }
-        if (grounded && !c->link)
+        if (landing.peer!=sync.peer)
         {
-            auto p=player->place->position;
-            fieldGround={p.x,p.y,p.z};
-            fieldHasGround=true;
+            landing={};
+            landing.peer=sync.peer;
         }
+        const auto& pos=player->place->position;
+        if (landing.placed)
+        {
+            // A real landing can be followed immediately by a jump or a vehicle.
+            if (landing.landed && (c->vehicle || admin.flying || pos.y>landing.height+.25f))
+                landing.placed=0;
+            else if (!grounded) landing.landed=0;
+            else if (!landing.landed) landing.landed=now;
+            if (!landing.placed || (landing.landed && now-landing.landed>=100))
+            {
+                Native::Log("coop: field landed at %.2f %.2f %.2f paired=%u lives=%u",
+                            pos.x,pos.y,pos.z,c->link!=nullptr,gc->progress.counts.lives);
+                Record("Resgate | pouso confirmado em (%.1f, %.1f, %.1f)",pos.x,pos.y,pos.z);
+                landing.placed=0;
+            }
+            else if (pos.y<landing.height-2.f || now-landing.placed>1200)
+            {
+                FieldCheckpoint(gc,"sem pouso");
+                return;
+            }
+        }
+        landing.Observe(grounded && !landing.placed,{pos.x,pos.y,pos.z},now);
+        auto p=sync.remote.rescue.spot;
+        bool usable=connected && sync.remote.grounded && !sync.remote.failed && !sync.remote.rescue.down &&
+                    sync.remote.area==here && sync.remote.visit==rescue.local.target &&
+                    sync.remote.rescue.target==sync.visit && sync.remote.rescue.visit==sync.remote.visit &&
+                    peer.count && peer.area==here && now-sync.seen<=400 && now-link.rx.seen<=400 &&
+                    std::abs(peer.root.m[3][0]-p.x)<3.f && std::abs(peer.root.m[3][1]-p.y)<1.5f &&
+                    std::abs(peer.root.m[3][2]-p.z)<3.f;
+        bool stable=landing.Stable(usable,p,sync.seen);
         auto outcome=rescue.Tick(connected && !c->state.dead && sync.remote.area==here,now,sync.PartnerFailed(now));
         if (outcome==BossRescue::Revived)
         {
-            bool togetherAtEnd=!c->link && ReturnToPartner(player,now);
-            bool safe=togetherAtEnd || (fieldHasGround && !c->link && RestoreSpot(player,fieldGround));
-            Native::Log("coop: field revived where=%s lives=%u",togetherAtEnd ? "partner" : safe ? "ground" : "local",
-                        gc->progress.counts.lives);
-            Record("Resgate | retorno=%s",togetherAtEnd ? "parceiro" : safe ? "solo" : "local");
+            bool together=stable && PlaceFieldPair(c,p);
+            if (!together && !landing.RestorePrevious([&](auto spot){return PlaceFieldPair(c,spot);}))
+            {
+                FieldCheckpoint(gc,c->vehicle ? "veiculo" : "sem solo seguro");
+                return;
+            }
+            landing.placed=now;
+            landing.landed=0;
+            landing.height=pos.y;
+            Native::Log("coop: field revived where=%s lives=%u paired=%u",together ? "partner" : "ground",
+                        gc->progress.counts.lives,c->link!=nullptr);
+            Record("Resgate | retorno=%s | dupla=%u",together ? "parceiro" : "solo",c->link!=nullptr);
         }
         if (rescue.failed && !c->state.dead && gc->NextState()==GameController::NoState)
         {
             auto* ride=c->vehicle;
             if (ride && (!ride->other || !CallVirtual<u32>(ride->other,ride->other->vtable,Agent::IsCharacterSlot)))
+            {
+                FieldCheckpoint(gc,"veiculo sem passageiro");
                 return;
+            }
             if (outcome!=BossRescue::None) Native::Log("coop: field failed %s",outcome==BossRescue::BothDown ? "both" : "offline");
             ContactMessage hit{};
             ContactMessage::Construct(&hit);
@@ -2399,7 +2525,11 @@ static void FieldFrame(InstanceContext* player,bool playing,bool connected,U are
             forceBossDeath=false;
         }
     }
-    else if (!paused && (rescue.peer || rescue.failed)) rescue={};
+    else if (!paused)
+    {
+        landing={};
+        if (rescue.peer || rescue.failed) rescue={};
+    }
     if (grounded && !rescue.failed)
     {
         auto p=player->place->position;
@@ -2410,13 +2540,19 @@ static void FieldFrame(InstanceContext* player,bool playing,bool connected,U are
 
 bool PreserveLastLife() { return enabled && protectRetry; }
 
+bool InterceptFieldHit(InstanceContext* player,bool fatal)
+{
+    auto* gc=G_GameController;
+    return !forceBossDeath && enabled && gc && player && player->place &&
+           gc->State()==GameController::StatePlaying && gc->progress.play.mode!=PlayHealth &&
+           !link.finish.waiting && FieldHit(player,fatal,uint64_t(MotionTime()));
+}
+
 bool InterceptBossHit(InstanceContext* player,bool fatal)
 {
     auto& rescue=link.rescue;
     auto* gc=G_GameController;
-    if (!forceBossDeath && enabled && gc && player && player->place &&
-        gc->State()==GameController::StatePlaying && gc->progress.play.mode!=PlayHealth &&
-        !link.finish.waiting && FieldHit(player,fatal,uint64_t(MotionTime()))) return true;
+    if (InterceptFieldHit(player,fatal)) return true;
     if (forceBossDeath || !enabled || !gc || !player || !player->place ||
         gc->State()!=GameController::StatePlaying || !rescue.peer || link.deaths.latched ||
         link.deaths.Pending() || !player->chunk || !player->chunk->name.string ||

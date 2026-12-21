@@ -265,3 +265,14 @@ A extensão SNC2 da v27 substitui a SNC1 da v26. Sem confirmação de uma versã
 Se os dois diretores estiverem bloqueados em cenas distintas por 1,5 s, cada jogo libera a própria cena sem votação conjunta. Os pacotes seguintes repetem a liberação para a visita correspondente. Esse prazo não se aplica a um parceiro que ainda está a caminho. Para investigar uma espera, confira nos dois logs as linhas de Cena com as chaves, visitas e o tempo de espera.
 
 Cada nova visita exige uma nova confirmação. Só o jogador que chegou vê a contagem na faixa de dicas do jogo. O desenho usa a fonte do disco e preserva o texto e a animação da dica original. O resgate fora dos chefes tem contador próprio de 5 s. A posição de retorno é conferida com a colisão do mapa local. O teste `link_test.cpp` cobre confirmação, repetição, desconexão e queda simultânea. Depois de compilar com `./native/coop/build-launcher.ps1 -Check`, rode `./build/LauncherCheck.exe "caminho-do-disco.iso" --sync` na árvore preparada para testar o launcher com dois jogos e perfis temporários.
+
+## Resgate na campanha na v28
+
+Em modo sincronizado, FieldLanding guarda até 24 pontos recentes da mesma visita. O jogo exige sinais de chão por pelo menos 150 ms e confere a posição com a pose recebida. No retorno, testa o piso local no centro e nas quatro bordas, descarta superfícies de dano e verifica o espaço ocupado pelo personagem. Se Crash estiver ligado a Cortex a pé, os dois precisam de apoio. Um golpe fatal em qualquer um inicia o mesmo resgate. O jogo tenta o parceiro, o histórico de quem caiu e por fim o checkpoint. Veículos seguem para o checkpoint. A arena mantém seu próprio resgate.
+
+Para testar o vazio da caverna, a dupla ligada e o parceiro no ar, execute na árvore preparada com o disco PAL. O segundo comando inverte quem cai. Cada execução usa duas instâncias e perfis temporários.
+
+```powershell
+python native/coop/field_test.py "caminho-do-disco.iso"
+python native/coop/field_test.py "caminho-do-disco.iso" --victim host
+```

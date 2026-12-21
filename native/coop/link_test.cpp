@@ -1,6 +1,7 @@
 // clang++ -std=gnu++2c -static native/coop/link_test.cpp -lws2_32 -lbcrypt -o build/link_test.exe
 #include "../../src/platform/native/coop_link.h"
 #include "Effects.h"
+#include "FieldLanding.h"
 #include "SessionSounds.h"
 #include "Crates.h"
 #include <cassert>
@@ -200,6 +201,43 @@ static void TestSceneBarrier()
     send(b,a,2,16002); send(a,b,1,16003); send(b,a,2,16004);
     assert(a.Tick(2,true,16005)==BossGate::Together && b.Tick(1,true,16005)==BossGate::Together);
     std::puts("PASS: stable scene IDs across allocations, blocked directors, lost release, normal wait and next visit");
+}
+
+static void TestFieldLanding()
+{
+    FieldLanding f;
+    using Point=BossRescue::Point;
+    Point first{1,2,3},edge{4,2,3},bad{1,std::numeric_limits<float>::quiet_NaN(),3};
+    assert(!f.Stable(true,first,1000));
+    assert(!f.Stable(true,first,1000));
+    assert(f.Stable(true,first,1150));
+    assert(!f.Stable(true,edge,1200)); // discontinuity
+    assert(!f.Stable(true,edge,1800)); // missed packets
+    assert(!f.Stable(false,edge,1900));
+    assert(!f.Stable(true,edge,2100));
+    assert(!f.Stable(true,bad,2300));
+    f.Observe(true,first,1000);
+    f.Observe(false,first,1100);
+    f.Observe(true,first,1200);
+    f.fall=1300;
+    assert(!f.RestorePrevious([](Point){return true;}));
+    f.Observe(true,first,1400);
+    f.Observe(true,edge,1650);
+    f.Observe(true,bad,1900);
+    f.fall=2000;
+    int tries=0;
+    assert(f.RestorePrevious([&](Point p){++tries; return p.x==first.x;}));
+    assert(tries==2);
+    f.fall=17000;
+    assert(!f.RestorePrevious([](Point){return true;}));
+    f={};
+    f.Observe(true,first,1);
+    for (unsigned i=1;i<=FieldLanding::Count+1;i++) f.Observe(true,{float(i),0,0},i*210);
+    f.fall=6000;
+    tries=0;
+    assert(!f.RestorePrevious([&](Point p){++tries; return p.x==1;}));
+    assert(tries==FieldLanding::Count);
+    std::puts("PASS: field rescue, unstable peer, rejected floor, recent history and expiry");
 }
 
 static void TestSyncMode()
@@ -851,6 +889,7 @@ int main()
     TestChat();
     TestSceneVote();
     TestSceneBarrier();
+    TestFieldLanding();
     TestSyncMode();
     TestBossRescue();
     TestBossGate();

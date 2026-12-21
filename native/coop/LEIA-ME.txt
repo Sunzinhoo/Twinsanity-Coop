@@ -1,4 +1,4 @@
-CRASH TWINSANITY  |  COOP ONLINE  |  V27 • CORREÇÃO DA ESPERA NAS CENAS
+CRASH TWINSANITY  |  COOP ONLINE  |  V28 • RESGATE NA CAMPANHA
 Windows x64 • port 1.4.1 • dois jogadores • OpenGL
 
 ATUALIZAÇÃO AUTOMÁTICA
@@ -7,7 +7,7 @@ Nos dois PCs, fechem o jogo e abram Jogar-Coop.exe. A partir da v18,
 o launcher instala a versão assinada do GitHub se a atualização ao
 abrir estiver ativa. Deixem a janela aberta até a verificação terminar.
 Se necessário, usem a engrenagem e escolham "Verificar agora".
-Antes de abrir a sala, confiram se os dois launchers mostram Coop v27.
+Antes de abrir a sala, confiram se os dois launchers mostram Coop v28.
 
 PULAR CENAS
 
@@ -22,16 +22,17 @@ MODO SINCRONIZADO
 
 Antes de abrir a sala, o anfitrião pode ativar "Modo sincronizado"
 na aba Criar sala. O launcher lembra a escolha neste PC. O convidado
-acompanha o modo da sala. A v26 não sincroniza cenas com a v27.
+acompanha o modo da sala. A v26 usa outra versão do modo sincronizado.
 Atualizem os dois jogos antes de criar a sala.
 
 No mesmo trecho, se um jogador receber um golpe fatal, ele acompanha
 a câmera de quem ficou vivo. Depois de 5 segundos, volta sem perder
-vida. Nos chefes, o resgate continua levando 10 segundos. Para voltar
-perto do parceiro, ele precisa estar no chão e o jogo precisa confirmar
-que há piso ali. Se ele estiver no ar, o jogo tenta o último chão seguro
-de quem caiu. Veículos e personagens ligados mantêm a posição da dupla.
-Se os dois caírem, vale o retorno normal ao checkpoint.
+vida se o parceiro sobreviver. O jogo procura piso firme perto do
+parceiro e depois nos últimos pontos seguros de quem caiu. Quando
+Crash e Cortex estão ligados a pé, o jogo procura espaço para os dois.
+Se faltar chão, o pouso falhar ou quem caiu estiver em um veículo,
+o jogo usa o checkpoint. Se os dois caírem, vale a morte normal.
+Nos chefes, o resgate continua levando 10 segundos.
 
 O primeiro jogador que ativar uma cena da campanha aguarda o outro
 chegar à mesma cena. Só quem já chegou vê na faixa inferior quantos

@@ -11,13 +11,19 @@ Mod experimental para jogar Crash Twinsanity em dupla no Windows x64. Cada pesso
 3. Abram `Jogar-Coop.exe` e escolham seus apelidos. Quem criar a sala pode jogar de imediato e copiar o IP para o parceiro. O outro jogador escolhe **Entrar na sala** e informa o IP recebido.
 4. Durante a partida, **T** abre o chat e **F2** abre o menu da sala. Clique para escolher, use a roda do mouse para navegar e o botão direito para voltar.
 
+## Resgate na campanha na v28
+
+- No modo sincronizado, após 5 segundos, o jogo verifica o chão perto do parceiro e depois nos últimos pontos firmes de quem caiu. Se nenhum ponto servir ou o pouso falhar, o jogador volta ao checkpoint.
+- Quando Crash e Cortex estão ligados a pé, o golpe fatal em qualquer um deles inicia o mesmo resgate. A dupla volta junta se houver espaço para os dois. Quem cai em um veículo volta ao checkpoint.
+- Atualizem os dois PCs para a v28 para ter a correção nos dois lados. Os chefes continuam com a contagem de 10 segundos.
+
 ## Correção da v27
 
 - Corrigimos a espera que podia deixar os dois jogadores presos em “Falta 1 jogador” mesmo lado a lado, como na cena da praia.
 - Se cada jogador ativar uma cena diferente e os dois ficarem bloqueados, cada um segue com a própria cena. Se o parceiro ainda estiver a caminho, a espera continua.
 - Na mesma cena sincronizada, os dois continuam votando com **Espaço** para pular.
 
-**Atualizem os dois PCs para a v27 antes de abrir a sala.** A v26 e a v27 usam protocolos diferentes para o modo sincronizado.
+A partir da v27, o protocolo do modo sincronizado é incompatível com a v26.
 
 ## Novidades da v26
 
@@ -72,7 +78,7 @@ A sincronização é experimental. O progresso da campanha é individual e algum
 
 ## Atualizações
 
-Quem já usa as versões 03 a 17 deve instalar uma vez o arquivo [Update-27.zip](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/download/v27/Update-27.zip) com o jogo e o launcher fechados. Extraia os três arquivos dentro de `CoopOnline` e mantenha a pasta `User`.
+Quem já usa as versões 03 a 17 deve instalar uma vez o arquivo [Update-28.zip](https://github.com/Sunzinhoo/Twinsanity-Coop/releases/download/v28/Update-28.zip) com o jogo e o launcher fechados. Extraia os três arquivos dentro de `CoopOnline` e mantenha a pasta `User`.
 
 A partir da v18, o launcher consulta o GitHub Releases ao abrir. Aguarde o reinício automático se houver uma versão nova. Se começar a usar o launcher durante a consulta, a instalação fica para a próxima abertura. Use a engrenagem para mudar essa preferência ou **Verificar agora**. Sem internet, a versão instalada continua disponível.
 

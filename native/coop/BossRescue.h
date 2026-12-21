@@ -6,6 +6,7 @@ struct InstanceContext;
 namespace Coop
 {
 bool InterceptBossHit(InstanceContext* player, bool fatal);
+bool InterceptFieldHit(InstanceContext* player, bool fatal);
 bool PreserveLastLife();
 
 // The fallen player's clock owns the countdown. The survivor echoes the

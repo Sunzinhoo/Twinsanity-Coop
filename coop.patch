@@ -136,7 +136,7 @@ index bf2350f..187d445 100644
      {
          if (proceduralJoints != nullptr)
 diff --git a/src/game/characterstate.cpp b/src/game/characterstate.cpp
-index 762a132..db34c66 100644
+index 762a132..ed4f530 100644
 --- a/src/game/characterstate.cpp
 +++ b/src/game/characterstate.cpp
 @@ -1,4 +1,7 @@
@@ -147,12 +147,20 @@ index 762a132..db34c66 100644
  
  #include "game/animation.h"
  #include "game/characters.h"
-@@ -1040,6 +1043,13 @@ void CharacterAgent::Contact(const ContactMessage* message, InstanceContext* sen
+@@ -1040,6 +1043,21 @@ void CharacterAgent::Contact(const ContactMessage* message, InstanceContext* sen
          return;
      }
  
 +#if defined(TWIN_NATIVE) && defined(_WIN32)
 +    // A rescue suspends the lethal hit before the script can spend a life.
++    // The tied follower can receive the fatal contact first. Its death
++    // would detach the pair and queue a restart behind the spectator camera.
++    if (hit != g_PlayerCharacter && hit->link && hit->link->bits.state == CharacterLink::StateTied &&
++        !hit->link->bits.leader && g_PlayerCharacter && hit->link->Leader() == g_PlayerCharacter &&
++        Coop::InterceptFieldHit(g_PlayerCharacter->instance, damage >= points))
++    {
++        return;
++    }
 +    if (hit == g_PlayerCharacter && Coop::InterceptBossHit(hit->instance, damage >= points))
 +    {
 +        return;

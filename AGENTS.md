@@ -2,7 +2,13 @@
 
 Converse em português brasileiro. Ao retomar, identifique se está na distribuição jogável (Jogar-Coop.exe e LEIA-ME.txt), no repositório do mod (prepare.ps1 e coop.patch) ou na árvore preparada do port (native/WINDOWS.md). Confira as alterações locais antes de atualizar arquivos. Não presuma que os dois PCs estão sincronizados.
 
-## Ponto de retomada da v27
+## Ponto de retomada da v28
+
+- O resgate da campanha no modo sincronizado continua em 5 segundos. A dupla a pé pode receber o golpe fatal por qualquer personagem. O jogo valida o piso sob os dois, busca pontos recentes da mesma visita e confirma o pouso. Veículos, falta de piso seguro ou pouso malsucedido levam ao checkpoint. Os chefes mantêm 10 segundos. A extensão de rede continua SNC2.
+- Testes PAL com duas instâncias locais no Windows confirmaram o retorno após queda no vazio da NitroCav, o retorno ligado ao Cortex nos dois sentidos, o uso do solo anterior quando o parceiro está no ar e a recuperação no checkpoint. Também passaram a sala pelo launcher, o resgate no chefe, a morte normal fora da arena, os testes do mod e a instalação isolada com chave de teste.
+- Para repetir, consulte native/coop/field_test.py e o guia técnico. Em voo de teste que ignora o percurso da caverna e deixa o Cortex solto, ainda houve reinício da fase, também reproduzido na v27 com a sincronização desligada. Não desative os reinícios dos roteiros nativos. Falta validar a campanha em dois PCs pela VPN e a rolagem em veículo. Confira no GitHub se a versão já foi assinada e publicada antes de preparar outra.
+
+## Histórico da v27
 
 - Reproduzido o bloqueio da v26 na praia, no roteiro 3487, variando a distância entre as alocações dos estados em uma compilação de teste. A v27 identifica os estados pela ordem na lista ligada. As duas instâncias entraram na cena com a mesma chave e voltaram a jogar com 2/2 nos dois sentidos. A compilação de distribuição não inclui alterações de alocação.
 - A extensão SNC2 exige atualização nos dois lados. Se ambos estiverem bloqueados em cenas diferentes por 1,5 s, cada um continua individualmente. Testado com a praia e High Path. A espera normal por quem ainda não chegou e o resgate continuam. Falta validar em dois PCs.
