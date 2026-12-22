@@ -13,6 +13,7 @@ void Frame(InstanceContext* player, const char* chunk, bool playing);
 bool DeferBossIntro(const BehaviourRunner* director, int duration);
 bool BossIntroPending();
 void ResumeBossIntro();
+void SceneFinished();
 namespace BossScreen { enum Stage { Hidden, Entrance, Reconnecting, Combat }; }
 BossScreen::Stage BossWaitScreen();
 unsigned ScenePartnersMissing();

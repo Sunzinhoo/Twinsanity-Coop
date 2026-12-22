@@ -2,7 +2,12 @@
 
 Converse em português brasileiro. Ao retomar, identifique se está na distribuição jogável (Jogar-Coop.exe e LEIA-ME.txt), no repositório do mod (prepare.ps1 e coop.patch) ou na árvore preparada do port (native/WINDOWS.md). Confira as alterações locais antes de atualizar arquivos. Não presuma que os dois PCs estão sincronizados.
 
-## Ponto de retomada da v28
+## Retomada da v29 em 22/12/2026
+
+- O histórico individual de cenas de campanha vale na mesma sessão, inclusive após checkpoint. O diretor confirma o fim da cena em GameController::EndCutscene. A mensagem SCN1 responde à espera do parceiro pela chave e pela visita no canal autenticado. Somente quem ainda não concluiu a cena recebe 1/1 por esse mecanismo, quando o outro já concluiu. Uma chegada conjunta exige 2/2. A entrada nos chefes, a desconexão e o bloqueio entre dois diretores diferentes conservam as regras anteriores.
+- A v28 travou na espera da praia após cada jogador concluir uma cena diferente. Testes PAL locais com duas instâncias da v29 cobriram a inversão de papéis, a morte dos dois com retorno ao checkpoint, o fim natural, a espera sem confirmação, um voto, 2/2 e o primeiro chefe. Para repetir, use native/coop/scene_test.py. Testes de rede, launcher e aplicação do patch passaram. Falta validar em dois PCs pela VPN e nas demais fases.
+
+## Histórico da v28
 
 - O resgate da campanha no modo sincronizado continua em 5 segundos. A dupla a pé pode receber o golpe fatal por qualquer personagem. O jogo valida o piso sob os dois, busca pontos recentes da mesma visita e confirma o pouso. Veículos, falta de piso seguro ou pouso malsucedido levam ao checkpoint. Os chefes mantêm 10 segundos. A extensão de rede continua SNC2.
 - Testes PAL com duas instâncias locais no Windows confirmaram o retorno após queda no vazio da NitroCav, o retorno ligado ao Cortex nos dois sentidos, o uso do solo anterior quando o parceiro está no ar e a recuperação no checkpoint. Também passaram a sala pelo launcher, o resgate no chefe, a morte normal fora da arena, os testes do mod e a instalação isolada com chave de teste.

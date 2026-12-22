@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <unordered_set>
 #include "../../../native/coop/Chat.h"
 #include "../../../native/coop/SessionHud.h"
 #include "../../../native/coop/BossGate.h"
@@ -66,6 +67,38 @@ struct SyncMode
     BossRescue field;
     bool host=false,offer=false;
 
+    // A separate reply keeps SNC2 compatible with older peers. Only answer
+    // a specific waiting visit, never infer completion from an arrival echo.
+    static constexpr U FinishedKind=0x314e4353; // SCN1
+    struct Finished { U key,target; };
+    std::unordered_set<U> completed;
+    U watching=0;
+    bool campaign=false,confirmed=false;
+
+    void Started()
+    {
+        watching=campaign && !scene.waiting ? scene.arena : 0;
+    }
+    U FinishedWatching()
+    {
+        U key=watching;
+        watching=0;
+        if (key) { completed.insert(key); next=0; }
+        return key;
+    }
+    Finished Reply(uint64_t now) const
+    {
+        const auto& other=remote.scene;
+        if (!Active(now) || !remote.waiting || !other.visit || !completed.count(other.arena) ||
+            (other.arena==scene.arena && (scene.waiting || lockedEcho==other.visit))) return {};
+        return {other.arena,other.visit};
+    }
+    void Confirm(U from,Finished reply,uint64_t now)
+    {
+        if (from==peer && Active(now) && campaign && scene.waiting && reply.key==scene.arena &&
+            reply.target==scene.visit && !completed.count(reply.key)) confirmed=true;
+    }
+
     bool Active(uint64_t now) const
     {
         return peer && remote.enabled && (!host || offer) && now-seen<8000;
@@ -80,6 +113,7 @@ struct SyncMode
         if (from!=peer)
         {
             peer=from;
+            completed.clear();
             scene={};
             LeaveScene();
             field={};
@@ -149,15 +183,18 @@ struct SyncMode
     void LeaveScene()
     {
         scene.Leave();
+        watching=0;
+        campaign=confirmed=false;
         lockedEcho=separate=conflictVisit=0;
         conflictSince=0;
         next=0;
     }
-    bool Arrive(U key,uint64_t now)
+    bool Arrive(U key,uint64_t now,bool allowCatchup=false)
     {
         if (!Active(now) || scene.peer!=peer) return false;
         LeaveScene();
         scene.Arrive(key,peer,now,true);
+        campaign=allowCatchup;
         return scene.waiting;
     }
     // In a two-player room only the local arrival can start a notice.
@@ -172,6 +209,22 @@ struct SyncMode
     }
     BossGate::Result Tick(U session,bool connected,uint64_t now)
     {
+        // A fresh mutual arrival takes precedence over proof sent just
+        // before the other player arrived. Keep the shared ballot in sync.
+        auto result=scene.Tick(session,connected,now,true);
+        if (result!=BossGate::None)
+        {
+            if (result==BossGate::Together) lockedEcho=scene.remote.visit;
+            next=0;
+            return result;
+        }
+        if (scene.waiting && confirmed && connected && session==peer && Active(now) &&
+            now-scene.seen<=1200 && !(remote.waiting && remote.scene.arena==scene.arena))
+        {
+            scene.waiting=false;
+            next=0;
+            return BossGate::PartnerFinished;
+        }
         // Only two blocked directors can deadlock. A partner still walking,
         // or a retained acknowledgement of a past scene, must never time out.
         if (scene.waiting && session==peer && connected && Active(now) &&
@@ -193,10 +246,7 @@ struct SyncMode
             }
         }
         else conflictVisit=0;
-        auto result=scene.Tick(session,connected,now,true);
-        if (result==BossGate::Together) lockedEcho=scene.remote.visit;
-        if (result!=BossGate::None) next=0;
-        return result;
+        return BossGate::None;
     }
 };
 
@@ -514,6 +564,13 @@ public:
         if (!rx.current.h.session || !sync.Due(now,rescue.PartnerDown(now))) return;
         auto state=sync.Outgoing(now,grounded,camera);
         SendChat(SyncMode::Kind,sync.serial,{reinterpret_cast<const char*>(&state),sizeof state});
+        // Repeat until the request disappears, including after a dropped reply.
+        if (sync.peer==rx.current.h.session)
+        {
+            auto reply=sync.Reply(now);
+            if (reply.key)
+                SendChat(SyncMode::FinishedKind,sync.serial,{reinterpret_cast<const char*>(&reply),sizeof reply});
+        }
     }
     void SendFinish(uint64_t now)
     {
@@ -624,6 +681,13 @@ public:
                     SceneVote::State state;
                     std::memcpy(&state,msg.text,sizeof state);
                     vote.Receive(h.sender,state);
+                    continue;
+                }
+                if (h.kind==SyncMode::FinishedKind && h.length==sizeof(SyncMode::Finished))
+                {
+                    SyncMode::Finished reply;
+                    std::memcpy(&reply,msg.text,sizeof reply);
+                    sync.Confirm(h.sender,reply,now);
                     continue;
                 }
                 if (h.kind==SyncMode::Kind && h.length==sizeof(SyncMode::State))

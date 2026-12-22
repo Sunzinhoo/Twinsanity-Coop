@@ -1,4 +1,4 @@
-CRASH TWINSANITY  |  COOP ONLINE  |  V28 • RESGATE NA CAMPANHA
+CRASH TWINSANITY  |  COOP ONLINE  |  V29 • HISTÓRICO DE CENAS DA SESSÃO
 Windows x64 • port 1.4.1 • dois jogadores • OpenGL
 
 ATUALIZAÇÃO AUTOMÁTICA
@@ -7,7 +7,7 @@ Nos dois PCs, fechem o jogo e abram Jogar-Coop.exe. A partir da v18,
 o launcher instala a versão assinada do GitHub se a atualização ao
 abrir estiver ativa. Deixem a janela aberta até a verificação terminar.
 Se necessário, usem a engrenagem e escolham "Verificar agora".
-Antes de abrir a sala, confiram se os dois launchers mostram Coop v28.
+Antes de abrir a sala, confiram se os dois launchers mostram Coop v29.
 
 PULAR CENAS
 
@@ -34,10 +34,15 @@ Se faltar chão, o pouso falhar ou quem caiu estiver em um veículo,
 o jogo usa o checkpoint. Se os dois caírem, vale a morte normal.
 Nos chefes, o resgate continua levando 10 segundos.
 
-O primeiro jogador que ativar uma cena da campanha aguarda o outro
-chegar à mesma cena. Só quem já chegou vê na faixa inferior quantos
-jogadores faltam. Sigam o mesmo caminho e usem saves com progresso
-parecido. Se a conexão cair durante a espera, a cena é liberada após
+Ao chegar primeiro a uma cena nova, aguarde o parceiro. Se só ele
+já terminou essa cena na sessão, você pode assistir sozinho e pular
+com 1/1 quando o jogo permitir. O histórico vale até o fim da sessão
+e continua após morrer ou voltar ao checkpoint. Ver a cena até o fim
+ou concluir o pulo conta. Apenas entrar na cena não conta.
+Essa regra não libera a entrada dos chefes.
+
+Sigam o mesmo caminho e usem saves com progresso parecido.
+Se a conexão cair durante a espera, a cena é liberada após
 8 segundos sem sinal. Se os dois ficarem aguardando cenas diferentes,
 cada um assiste à sua e pode pular individualmente. Vídeos de abertura
 e menus continuam individuais.

@@ -478,7 +478,7 @@ index f8405b3..f08b704 100644
      Vector4 forward = PlaceAxis(node->owner, ZAxis);
      return AxisAlongWay(forward, position, focus, FocusEyeHeight);
 diff --git a/src/game/gamecontroller.cpp b/src/game/gamecontroller.cpp
-index 8068ac7..64982d6 100644
+index 8068ac7..b908763 100644
 --- a/src/game/gamecontroller.cpp
 +++ b/src/game/gamecontroller.cpp
 @@ -47,6 +47,9 @@
@@ -516,7 +516,17 @@ index 8068ac7..64982d6 100644
      if (CutsceneSkipStalled() != 0)
      {
          EndCutsceneSkip();
-@@ -1353,7 +1365,11 @@ u32 GameController::Watching(TimeClock* clock)
+@@ -1068,6 +1080,9 @@ u32 GameController::EndCutscene(s32 duration)
+ #endif
+         flags.unused3 = 0;
+         SetNextState(StateStartingPlay);
++#if defined(TWIN_NATIVE) && defined(_WIN32)
++        Coop::SceneFinished();
++#endif
+         oleg.Hide(oleg.screens[OLEG::ScreenCutscene], duration, 0);
+         FadeFromCutsceneVolumes();
+         ReleasePlayer(1);
+@@ -1353,7 +1368,11 @@ u32 GameController::Watching(TimeClock* clock)
          return StatePaused;
      }
 
@@ -528,7 +538,7 @@ index 8068ac7..64982d6 100644
      if (G_VideoController->state == VideoController::StatePlaying && skip)
      {
          G_VideoController->Skip();
-@@ -2228,6 +2244,23 @@ u32 GameController::Playing(TimeClock* clock)
+@@ -2228,6 +2247,23 @@ u32 GameController::Playing(TimeClock* clock)
          CallVirtual<void>(title, title->vtable, ReferencedObject::SleepSlot);
      }
  

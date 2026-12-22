@@ -125,7 +125,7 @@ void OpenReport(bool guest)
                   guest ? L"Parceiro" : L"Host",GetCurrentProcessId());
     report = _wfopen(path, L"wbx");
     if (!report) Native::Log("coop: could not create session log");
-    Record("Coop 28 | %s | %s | %04d-%02d-%02d", guest ? "Parceiro" : "Host",
+    Record("Coop 29 | %s | %s | %04d-%02d-%02d", guest ? "Parceiro" : "Host",
            std::getenv("CTCOOP_RADMIN_IP") ? "Radmin" : "LAN/VPN", t.wYear,t.wMonth,t.wDay);
 }
 
@@ -2021,6 +2021,7 @@ bool DeferBossIntro(const BehaviourRunner* director,int duration)
         auto* chunk=owner ? owner->chunk : nullptr;
         U key=chunk && chunk->name.string ? Area(chunk->name.string) : local.h.area;
         U graph=0,arena=0;
+        bool boss=G_GameController->progress.play.mode==PlayHealth || link.boss.waiting || link.finish.waiting;
         for (U i=0;i<=director->depth && i<BehaviourRunner::Levels;++i)
         {
             auto* l=director->levels[i];
@@ -2030,10 +2031,11 @@ bool DeferBossIntro(const BehaviourRunner* director,int duration)
             switch (graph)
             {
             case 6669: case 3503: case 4015: case 4509: case 5229: case 5451: case 6185: case 6233: case 5721:
+                boss=true;
                 for (const auto& site:g_CutsceneSites) if (site.site==graph) arena=Area(site.chunk);
             }
         }
-        if (link.sync.Arrive(key ? key : 1,now))
+        if (link.sync.Arrive(key ? key : 1,now,key && graph && !boss))
         {
             bossIntroArea=arena;
             introDuration=duration;
@@ -2178,7 +2180,16 @@ void ResumeBossIntro()
         link.vote.Begin(sync.peer,sync.scene.arena,sync.scene.visit,sync.lockedEcho,LocalIcon());
         if (sessionHud.other.data.icon) link.vote.otherIcon=sessionHud.other.data.icon;
     }
-    G_GameController->StartCutscene(introDuration);
+    if (G_GameController->StartCutscene(introDuration)) sync.Started();
+}
+
+void SceneFinished()
+{
+    if (auto key=link.sync.FinishedWatching())
+    {
+        Native::Log("coop: scene completed key=%u",key);
+        Record("Cena | concluida | chave=%08x",key);
+    }
 }
 
 unsigned ScenePartnersMissing()
@@ -2428,9 +2439,11 @@ static void FieldFrame(InstanceContext* player,bool playing,bool connected,U are
     {
         auto delay=static_cast<unsigned long long>(now-sync.scene.began);
         bool different=result==BossGate::DifferentScenes;
+        bool catchup=result==BossGate::PartnerFinished;
         Native::Log("coop: scene released %s after %llu ms",
-                    different ? "separately" : result==BossGate::Together ? "together" : "offline",delay);
+                    catchup ? "partner finished" : different ? "separately" : result==BossGate::Together ? "together" : "offline",delay);
         Record("Cena | %s | local=%08x/%u remoto=%08x/%u espera=%llu ms",
+               catchup ? "parceiro ja concluiu, liberada para um" :
                different ? "cenas diferentes, liberadas individualmente" :
                result==BossGate::Together ? "dupla pronta" : "desconectado",
                sync.scene.arena,sync.scene.visit,sync.scene.remote.arena,sync.scene.remote.visit,delay);
@@ -2757,6 +2770,9 @@ void Frame(InstanceContext* player, const char* name, bool playing)
 {
     if (!initialized) Start();
     if (!playing) partnerTag.visible = false;
+    if (G_GameController && G_GameController->State()!=GameController::StateWatching &&
+        G_GameController->State()!=GameController::StatePaused)
+        link.sync.watching=0;
     if (room) CheckHost();
     if (G_GameController && (G_GameController->State()==GameController::StateLoadingLevel ||
         G_GameController->State()==GameController::StateLoadingTitle || G_GameController->State()==GameController::StateTitle))

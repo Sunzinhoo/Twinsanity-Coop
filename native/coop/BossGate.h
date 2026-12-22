@@ -64,7 +64,7 @@ struct BossGate
         return true;
     }
 
-    enum Result { None, Together, Offline, DifferentScenes };
+    enum Result { None, Together, Offline, DifferentScenes, PartnerFinished };
     Result Tick(Id session,bool connected,uint64_t now,bool intro=false)
     {
         if (!waiting) return None;

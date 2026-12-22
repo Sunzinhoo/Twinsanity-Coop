@@ -160,6 +160,76 @@ static void TestSceneVote()
     std::puts("PASS: solo skip, 2/2 vote, loss, stale visits, duplicates and repeat");
 }
 
+static void TestSceneHistory()
+{
+    SyncMode a,b;
+    a.host=a.offer=true;
+    auto send=[](SyncMode& from,SyncMode& to,U id,uint64_t now) {
+        to.Receive(id,++from.serial,from.Outgoing(now,false,{}),now);
+    };
+    send(a,b,1,10); send(b,a,2,20);
+    // Two different directors. Starting, pausing or abandoning one is
+    // not proof of completion. Only the game's actual end event counts.
+    assert(a.Arrive(42,30,true) && b.Arrive(43,30,true));
+    send(b,a,2,40); send(a,b,1,41);
+    assert(a.Tick(2,true,42)==BossGate::None);
+    send(b,a,2,1600);
+    assert(a.Tick(2,true,1600)==BossGate::DifferentScenes);
+    send(a,b,1,1610);
+    assert(b.Tick(1,true,1610)==BossGate::DifferentScenes);
+    a.Started(); b.Started();
+    b.LeaveScene();
+    assert(!b.FinishedWatching() && b.completed.empty());
+    assert(b.Arrive(42,1620,true));
+    send(b,a,2,1630);
+    assert(!a.Reply(1630).key);
+    assert(a.FinishedWatching()==42 && !a.FinishedWatching());
+    // The player who already watched can restart or advance to another area.
+    a.LeaveScene(); a.Enter(0); a.Enter(300);
+    auto lost=a.Reply(1640);
+    assert(lost.key==42 && lost.target==b.scene.visit);
+    send(a,b,1,1650);
+    b.Confirm(999,lost,1660);
+    b.Confirm(1,{43,lost.target},1661);
+    b.Confirm(1,{42,lost.target+1},1662);
+    assert(b.Tick(1,true,1663)==BossGate::None);
+    b.LeaveScene();
+    assert(b.Arrive(42,1670,true));
+    b.Confirm(1,lost,1671);
+    assert(b.Tick(1,true,1672)==BossGate::None);
+    send(b,a,2,1700);
+    auto proof=a.Reply(1701);
+    assert(proof.key==42 && proof.target!=lost.target);
+    b.Confirm(1,proof,1710); b.Confirm(1,proof,1711);
+    assert(b.Tick(1,false,1712)==BossGate::None);
+    assert(b.Tick(1,true,1720)==BossGate::PartnerFinished);
+    assert(!b.lockedEcho && !b.scene.waiting && b.Tick(1,true,1730)==BossGate::None);
+    b.Started();
+    assert(b.FinishedWatching()==42);
+    assert(b.Arrive(42,1740,true));
+    send(b,a,2,1750);
+    b.Confirm(1,a.Reply(1750),1750); // both completed, no new solo permission
+    assert(b.Tick(1,true,1760)==BossGate::None);
+    assert(b.Arrive(99,1770,false)); // boss
+    b.Confirm(1,{99,b.scene.visit},1770);
+    assert(b.Tick(1,true,1780)==BossGate::None);
+    assert(a.Arrive(99,1790,false));
+    send(a,b,1,1800); send(b,a,2,1810);
+    assert(a.Tick(2,true,1810)==BossGate::Together);
+    send(a,b,1,1820);
+    assert(b.Tick(1,true,1820)==BossGate::Together);
+    b.Started();
+    assert(!b.FinishedWatching());
+    // A completion reply was sent, then both arrived before it was consumed.
+    assert(a.Arrive(100,1821,true) && b.Arrive(100,1821,true));
+    send(b,a,2,1822); send(a,b,1,1823);
+    b.Confirm(1,{100,b.scene.visit},1824);
+    assert(b.Tick(1,true,1824)==BossGate::Together && b.lockedEcho==a.scene.visit);
+    send(a,b,7,1830);
+    assert(b.completed.empty() && !b.confirmed && !b.watching);
+    std::puts("PASS: scene completion, abort, checkpoint, loss, duplicates, new visits, both seen, boss and new session");
+}
+
 static void TestSceneBarrier()
 {
     // Same list order, unrelated distances between allocations on the two PCs.
@@ -888,6 +958,7 @@ int main()
     TestEffects();
     TestChat();
     TestSceneVote();
+    TestSceneHistory();
     TestSceneBarrier();
     TestFieldLanding();
     TestSyncMode();
@@ -1193,6 +1264,22 @@ int main()
         assert(g.lines.size()==1 && h.lines.size()==2);
         std::puts("PASS: signed Mecha battle, separate Cortex channel, missile and wind-up");
         std::puts("PASS: independent skins on both sides, reset to original");
+
+        host.sync.host=host.sync.offer=true;
+        host.SendSync(18000,false,{});
+        Sleep(30); guest.Poll(18030,&g);
+        guest.SendSync(18031,false,{});
+        Sleep(30); host.Poll(18061,&h);
+        assert(host.sync.Active(18061) && guest.sync.Active(18061));
+        host.sync.completed.insert(42);
+        assert(guest.sync.Arrive(42,18070,true));
+        guest.SendSync(18071,false,{});
+        Sleep(30); host.Poll(18101,&h);
+        host.SendSync(18300,false,{});
+        Sleep(30); guest.Poll(18330,&g);
+        assert(guest.sync.Tick(g.peer,true,18330)==BossGate::PartnerFinished);
+        assert(!guest.sync.lockedEcho && g.lines.size()==1 && h.lines.size()==2);
+        std::puts("PASS: authenticated scene history reply on loopback outside chat");
     }
     {
         Link host, guest;

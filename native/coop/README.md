@@ -266,6 +266,14 @@ Se os dois diretores estiverem bloqueados em cenas distintas por 1,5 s, cada jog
 
 Cada nova visita exige uma nova confirmação. Só o jogador que chegou vê a contagem na faixa de dicas do jogo. O desenho usa a fonte do disco e preserva o texto e a animação da dica original. O resgate fora dos chefes tem contador próprio de 5 s. A posição de retorno é conferida com a colisão do mapa local. O teste `link_test.cpp` cobre confirmação, repetição, desconexão e queda simultânea. Depois de compilar com `./native/coop/build-launcher.ps1 -Check`, rode `./build/LauncherCheck.exe "caminho-do-disco.iso" --sync` na árvore preparada para testar o launcher com dois jogos e perfis temporários.
 
+## Histórico de cenas da sessão na v29
+
+No modo sincronizado, o jogo registra a conclusão de cada cena de campanha em memória quando o diretor termina a cena, inclusive após um pulo válido. O histórico sobrevive a checkpoints e mudanças de área. Um novo parceiro começa sem histórico.
+
+Quando um jogador aguarda uma cena, o parceiro que já a concluiu responde pelo canal autenticado com SCN1, a chave da cena e a visita de quem aguarda. A resposta se repete enquanto houver espera. Só há liberação individual pelo histórico se quem espera ainda não terminou essa cena e o parceiro já terminou. Uma chegada conjunta tem prioridade. Entradas de chefe continuam com as barreiras próprias. A extensão SNC2 permanece compatível, mas a nova confirmação precisa da v29 nos dois PCs.
+
+Para testar com duas instâncias locais PAL, rode `python native/coop/scene_test.py "caminho-do-disco.iso"` na árvore preparada. Use `--case checkpoint` para simular duas cenas diferentes, a morte da dupla e o retorno a uma cena já concluída pelo parceiro. Os demais casos cobrem papéis invertidos, conclusão sem pular, encontro normal, parceiro a caminho, voto único e o primeiro chefe.
+
 ## Resgate na campanha na v28
 
 Em modo sincronizado, FieldLanding guarda até 24 pontos recentes da mesma visita. O jogo exige sinais de chão por pelo menos 150 ms e confere a posição com a pose recebida. No retorno, testa o piso local no centro e nas quatro bordas, descarta superfícies de dano e verifica o espaço ocupado pelo personagem. Se Crash estiver ligado a Cortex a pé, os dois precisam de apoio. Um golpe fatal em qualquer um inicia o mesmo resgate. O jogo tenta o parceiro, o histórico de quem caiu e por fim o checkpoint. Veículos seguem para o checkpoint. A arena mantém seu próprio resgate.
