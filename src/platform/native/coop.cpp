@@ -273,10 +273,10 @@ void RingOcclusion(unsigned slot,float x,float y,float z)
     mask[3]=std::abs(head-bottom)*.60f;
 }
 
-void ProjectPartner(const Matrix4x4& placed, const Pose& pose)
+void ProjectTag(PartnerTag& tag, const Matrix4x4& placed, const Pose& pose)
 {
-    partnerTag.visible = false;
-    if (!g_RenderView || partnerTag.name.empty()) return;
+    tag.visible = false;
+    if (!g_RenderView) return;
     // Use the unskinned joints and the same interpolated placement as DrawOgi.
     // Measuring the uppermost joint also follows jumps, crouches and spins.
     const auto& m = placed.m;
@@ -294,11 +294,11 @@ void ProjectPartner(const Matrix4x4& placed, const Pose& pose)
     if (!(w > .05f && w < 60.f) || std::abs(project(2)) > w) return;
     float x=project(0)/w, y=project(1)/w;
     if (!(std::abs(x)<=1.f && std::abs(y)<=1.f)) return;
-    partnerTag.aspect = g_WidescreenTv ? NativeFixes::WideTvAspect() : 4.f/3.f;
-    partnerTag.x=x;
-    partnerTag.y=y;
-    partnerTag.depth=w;
-    partnerTag.visible=true;
+    tag.aspect = g_WidescreenTv ? NativeFixes::WideTvAspect() : 4.f/3.f;
+    tag.x=x;
+    tag.y=y;
+    tag.depth=w;
+    tag.visible=true;
 }
 
 U Area(const char* name)
@@ -2035,6 +2035,19 @@ bool DeferBossIntro(const BehaviourRunner* director,int duration)
                 for (const auto& site:g_CutsceneSites) if (site.site==graph) arena=Area(site.chunk);
             }
         }
+        // HubA places three copies of the same training director. Their
+        // graph, state and object name are identical, their authored spots
+        // are not. Never key the scene on the moving player or a pointer.
+        if (graph==3487 && owner && !boss)
+        {
+            auto* object=static_cast<ObjectNodeBase*>(GetGameNode(&owner->nodes,NodeObject));
+            CrateKey spot{};
+            if (object && PlacementKey(object,0,spot))
+            {
+                for (auto coordinate : {spot.x,spot.y,spot.z})
+                    key=(key^uint16_t(coordinate))*16777619u;
+            }
+        }
         if (link.sync.Arrive(key ? key : 1,now,key && graph && !boss))
         {
             bossIntroArea=arena;
@@ -2042,8 +2055,8 @@ bool DeferBossIntro(const BehaviourRunner* director,int duration)
             introPending=true;
             admin.SetFlight(false);
             admin.Close();
-            Record("Cena | aguardando parceiro, roteiro=%u chave=%08x visita=%u",
-                   graph,link.sync.scene.arena,link.sync.scene.visit);
+            Record("Cena | aguardando parceiro, roteiro=%u chave=%08x visita=%u repetida=%u",
+                   graph,link.sync.scene.arena,link.sync.scene.visit,unsigned(link.sync.completed.count(key)));
             Native::Log("coop: scene waiting graph=%u key=%u",graph,key);
             return true;
         }
@@ -2503,6 +2516,10 @@ static void FieldFrame(InstanceContext* player,bool playing,bool connected,U are
                     std::abs(peer.root.m[3][2]-p.z)<3.f;
         bool stable=landing.Stable(usable,p,sync.seen);
         auto outcome=rescue.Tick(connected && !c->state.dead && sync.remote.area==here,now,sync.PartnerFailed(now));
+        // Native death animations can differ by several seconds. On a
+        // double KO keep the faster player from starting a solo replay
+        // while the other is still fading out, even after field is reset.
+        if (outcome==BossRescue::BothDown) sync.restartTogetherUntil=now+8000;
         if (outcome==BossRescue::Revived)
         {
             bool together=stable && PlaceFieldPair(c,p);
@@ -2720,6 +2737,22 @@ static void SessionFrame(InstanceContext* player,bool playing,bool connected,uin
     auto* gc=G_GameController;
     hud.visible=(room || enabled) && gc && playing && player;
     hud.paired=connected;
+    // Use the same authenticated barrier as the bottom hint. No new packets.
+    const auto& sync=link.sync;
+    bool fresh=hud.visible && connected && sync.peer==link.rx.current.h.session &&
+               sync.Active(now) && now-sync.seen<1500;
+    hud.mine.waiting=fresh && introPending && sync.MissingAtScene();
+    hud.other.waiting=fresh && sync.remote.waiting &&
+                      !(sync.scene.arena==sync.remote.scene.arena &&
+                        (sync.scene.waiting || sync.lockedEcho==sync.remote.scene.visit));
+    if (TraceBattle())
+    {
+        static int previous=0;
+        int waiting=hud.mine.waiting+2*hud.other.waiting;
+        if (waiting!=previous) Native::Log("coop test: waiting bubbles local=%d peer=%d",
+                                          int(hud.mine.waiting),int(hud.other.waiting));
+        previous=waiting;
+    }
     const auto& rescue=link.sync.field.peer ? link.sync.field : link.rescue;
     hud.reviveMs=connected && !rescue.Ghost() && !rescue.failed && rescue.PartnerDown(now)
         ? rescue.TimeLeft(now) : 0;
@@ -3129,7 +3162,7 @@ static bool DrawRemotePose(ChunkData* chunk,GameOGI* ogi,const Pose& display,con
     {
         if (ringView.visible)
             RingOcclusion(1,placed.m[3][0],placed.m[3][1],placed.m[3][2]);
-        ProjectPartner(placed,display);
+        ProjectTag(partnerTag,placed,display);
     }
     g_DrawnChunk=previous;
     return true;
@@ -3184,6 +3217,14 @@ static void ProjectBossRing()
 void DrawPartner()
 {
     ProjectBossRing();
+    localWaitTag.visible=false;
+    if (sessionHud.mine.waiting && local.h.count && controlled && controlled->chunk &&
+        controlled->place && InstanceLive(controlled) && !FirstPerson(controlled))
+    {
+        Matrix4x4 placed;
+        Platform::Math::MultiplyByParent(&controlled->place->matrix,&controlled->chunk->drawMatrix,&placed);
+        ProjectTag(localWaitTag,placed,local);
+    }
     partnerTag.visible = false;
     if (link.rescue.PartnerDown(uint64_t(MotionTime())) || link.sync.field.PartnerDown(uint64_t(MotionTime()))) return;
     if (!playback.Latest().h.count || !controlled || !g_PlayerInstance ||

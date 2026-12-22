@@ -2,7 +2,14 @@
 
 Converse em português brasileiro. Ao retomar, identifique se está na distribuição jogável (Jogar-Coop.exe e LEIA-ME.txt), no repositório do mod (prepare.ps1 e coop.patch) ou na árvore preparada do port (native/WINDOWS.md). Confira as alterações locais antes de atualizar arquivos. Não presuma que os dois PCs estão sincronizados.
 
-## Retomada da v29 em 22/12/2026
+## Retomada da v30 em 22/12/2026
+
+- Reproduzido na v29 com dois jogos PAL. Após a primeira cena de treino de HubA, um jogador segue a HubB. O outro morre, renasce dentro do gatilho e fica aguardando. SCN1 agora aceita a confirmação da visita mesmo quando os dois já viram a cena. Os três diretores de treino 3487 usam a posição original para distinguir os gatilhos. Usar a mesma compilação nos dois PCs.
+- A chegada conjunta tem prioridade. A repetição individual exige confirmação do parceiro, com margem de 500 ms. Se os dois morrerem, a janela vai até 8 s após a queda da dupla para acomodar animações de morte de durações diferentes. Uma cena inédita não é liberada pelo tempo.
+- Testados em duas instâncias locais os casos replay, replay_host, training e restart de native/coop/scene_test.py. Passaram link_test, chat_input_test e a verificação do patch sobre o port base. Também passou checkpoint. Current agora é 30. Ainda falta validar em dois PCs pela VPN.
+- WaitBubble.h desenha os balões em pixel art sobre o personagem e na linha do HUD. SessionFrame deriva a espera dos dados SNC2. O protocolo HUD1 continua igual. Capturas locais em dois jogos mostraram as duas perspectivas. Use together e guest_first de scene_test.py para conferir a entrada e a saída da espera. Confira o estado da release no GitHub ao retomar.
+
+## Histórico da v29 em 22/12/2026
 
 - O histórico individual de cenas de campanha vale na mesma sessão, inclusive após checkpoint. O diretor confirma o fim da cena em GameController::EndCutscene. A mensagem SCN1 responde à espera do parceiro pela chave e pela visita no canal autenticado. Somente quem ainda não concluiu a cena recebe 1/1 por esse mecanismo, quando o outro já concluiu. Uma chegada conjunta exige 2/2. A entrada nos chefes, a desconexão e o bloqueio entre dois diretores diferentes conservam as regras anteriores.
 - A v28 travou na espera da praia após cada jogador concluir uma cena diferente. Testes PAL locais com duas instâncias da v29 cobriram a inversão de papéis, a morte dos dois com retorno ao checkpoint, o fim natural, a espera sem confirmação, um voto, 2/2 e o primeiro chefe. Para repetir, use native/coop/scene_test.py. Testes de rede, launcher e aplicação do patch passaram. Falta validar em dois PCs pela VPN e nas demais fases.

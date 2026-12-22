@@ -63,7 +63,7 @@ struct SyncMode
     State remote{};
     BossGate scene;
     U lockedEcho=0,separate=0,conflictVisit=0;
-    uint64_t conflictSince=0;
+    uint64_t conflictSince=0, restartTogetherUntil=0;
     BossRescue field;
     bool host=false,offer=false;
 
@@ -96,7 +96,7 @@ struct SyncMode
     void Confirm(U from,Finished reply,uint64_t now)
     {
         if (from==peer && Active(now) && campaign && scene.waiting && reply.key==scene.arena &&
-            reply.target==scene.visit && !completed.count(reply.key)) confirmed=true;
+            reply.target==scene.visit) confirmed=true;
     }
 
     bool Active(uint64_t now) const
@@ -114,6 +114,7 @@ struct SyncMode
         {
             peer=from;
             completed.clear();
+            restartTogetherUntil=0;
             scene={};
             LeaveScene();
             field={};
@@ -218,8 +219,12 @@ struct SyncMode
             next=0;
             return result;
         }
+        // A checkpoint can put us inside a director both players finished.
+        // Give a simultaneous restart time to announce its own arrival first.
         if (scene.waiting && confirmed && connected && session==peer && Active(now) &&
-            now-scene.seen<=1200 && !(remote.waiting && remote.scene.arena==scene.arena))
+            now-scene.seen<=1200 && !(remote.waiting && remote.scene.arena==scene.arena) &&
+            (!completed.count(scene.arena) ||
+             (now-scene.began>=500 && now>=restartTogetherUntil)))
         {
             scene.waiting=false;
             next=0;

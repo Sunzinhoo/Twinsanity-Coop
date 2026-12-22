@@ -11,13 +11,23 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 AKU = "tell:act_beach_aku_cutscene_director"
 TRAINING = "tell:act_beach_training_cutscene_director1"
-CASES = ("checkpoint", "reverse", "natural", "together", "wait", "one", "boss")
+CASES = ("replay", "replay_host", "training", "restart", "checkpoint", "reverse", "natural", "together", "guest_first", "wait", "one", "boss")
 
 
 def configure(env, case, first):
     env.update(TWIN_SWEEP_LEVEL=r"Levels\Earth\Hub\beach", TWIN_SKIP_TEST=".4",
                TWIN_SWEEP_SECONDS="21", TWIN_HOP="wait3," + (AKU if first else TRAINING + ",wait5," + AKU))
-    if case == "checkpoint":
+    if case in ("replay", "replay_host", "training", "restart"):
+        # HubA's checkpoint lies inside the first of three copies of graph 3487.
+        path = "wait3,goto:-4:0:-25,wait2,"
+        if case == "training":
+            path += "wait12" if first else "goto:-16.6:2.2:35.2,wait10"
+        elif case == "restart":
+            path += "lethal,wait6"
+        else:
+            path += "hubb,wait12" if first else "wait4,lethal,wait6"
+        env.update(TWIN_SWEEP_LEVEL=r"Levels\Earth\Hub\HubA", TWIN_HOP=path, TWIN_SWEEP_SECONDS="23")
+    elif case == "checkpoint":
         # Different initial directors let just one player finish Aku's scene.
         # Both fall. The other player then reaches Aku after the native restart.
         env["TWIN_HOP"] = "wait3," + (AKU if first else TRAINING) + ",wait2,lethal"
@@ -28,7 +38,7 @@ def configure(env, case, first):
         if first:
             del env["TWIN_SKIP_TEST"]
         env["TWIN_SWEEP_SECONDS"] = "36"
-    elif case == "together":
+    elif case in ("together", "guest_first"):
         env["TWIN_HOP"] = ("wait2," if first else "wait7,") + AKU
     elif case == "wait":
         env.update(TWIN_HOP="wait2," + AKU if first else "wait30", TWIN_SWEEP_SECONDS="15")
@@ -46,10 +56,34 @@ def check(case, first, late):
     for log in (first, late):
         assert "coop: playing together" in log and "status 0" in log
         assert "scene released offline" not in log
-    if case == "wait":
+    if case in ("replay", "replay_host", "training", "restart"):
+        for log in (first, late):
+            assert "scene released together" in log and "skip approved (2/2)" in log
+        keys = re.findall(r"scene waiting graph=3487 key=(\d+)", late)
+        assert len(keys) == 2, keys
+        if case == "training":
+            assert keys[0] != keys[1]
+            assert late.count("scene released") == 1 and late.count("scene completed") == 1
+        elif case == "restart":
+            for log in (first, late):
+                assert "game: restarting" in log and log.count("skip approved (2/2)") == 2
+                assert log.count("scene released together") == 2 and release not in log
+        else:
+            assert keys[0] == keys[1] and "the player in levels\\earth\\hub\\hubb" in first
+            assert release not in first and late.count(release) == 1
+            before, after = late.split(release)
+            assert before.index("scene completed") < before.index("game: restarting") < before.rindex("scene waiting")
+            assert after.index("skip approved (1/1)") < after.index("scene completed") < after.index("game: playing")
+            assert "game: restarting" not in after
+    elif case == "wait":
         assert "scene waiting" in first and "scene released" not in first
         assert "game: a cutscene" not in first
-    elif case in ("one", "together", "boss"):
+    elif case in ("one", "together", "guest_first", "boss"):
+        if case in ("together", "guest_first"):
+            for text, flags in ((first, "local=1 peer=0"), (late, "local=0 peer=1")):
+                start = text.index("waiting bubbles " + flags)
+                end = text.index("waiting bubbles local=0 peer=0", start)
+                assert end < text.index("skip approved (2/2)")
         for log in (first, late):
             assert "scene released together" in log and release not in log
             assert "skip available (duo)" in log and "skip approved (1/1)" not in log
@@ -94,7 +128,7 @@ def run(exe, iso, case):
                        TWINSANITY_AUDIO="off", TWIN_SWEEP_IDLE="1", TWIN_SCALE="1",
                        TWIN_SWEEP_TIMEOUT="75")
             env["CTCOOP_GUEST" if side == "guest" else "CTCOOP_SYNC"] = "1"
-            configure(env, case, side == ("guest" if case == "reverse" else "host"))
+            configure(env, case, side == ("guest" if case in ("reverse", "replay_host", "guest_first") else "host"))
             with (home / "log.txt").open("wb") as output:
                 jobs[side] = subprocess.Popen([exe, "--headless", "--quiet-stubs", "--iso", iso],
                                               cwd=home, env=env, stdout=output, stderr=subprocess.STDOUT,
@@ -104,7 +138,7 @@ def run(exe, iso, case):
             assert game.wait(timeout=130) == 0, work
             logs[side] = (work / side / "log.txt").read_text(errors="replace")
         first, late = logs["host"], logs["guest"]
-        if case == "reverse":
+        if case in ("reverse", "replay_host", "guest_first"):
             first, late = late, first
         check(case, first, late)
     finally:

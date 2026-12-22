@@ -1,4 +1,4 @@
-CRASH TWINSANITY  |  COOP ONLINE  |  V29 • HISTÓRICO DE CENAS DA SESSÃO
+CRASH TWINSANITY  |  COOP ONLINE  |  V30 • BALÕES DE ESPERA E RETORNO AO CHECKPOINT
 Windows x64 • port 1.4.1 • dois jogadores • OpenGL
 
 ATUALIZAÇÃO AUTOMÁTICA
@@ -7,7 +7,14 @@ Nos dois PCs, fechem o jogo e abram Jogar-Coop.exe. A partir da v18,
 o launcher instala a versão assinada do GitHub se a atualização ao
 abrir estiver ativa. Deixem a janela aberta até a verificação terminar.
 Se necessário, usem a engrenagem e escolham "Verificar agora".
-Antes de abrir a sala, confiram se os dois launchers mostram Coop v29.
+Antes de abrir a sala, confiram se os dois launchers mostram Coop v30.
+
+ESPERA NO MODO SINCRONIZADO
+
+Quando alguém chega primeiro à cena, aparece um balão animado
+com "AGUARDANDO" sobre o personagem e um mini balão ao lado das
+vidas no HUD. Só quem está esperando vê a faixa na parte de baixo.
+Os balões somem quando a cena começa.
 
 PULAR CENAS
 
@@ -34,8 +41,8 @@ Se faltar chão, o pouso falhar ou quem caiu estiver em um veículo,
 o jogo usa o checkpoint. Se os dois caírem, vale a morte normal.
 Nos chefes, o resgate continua levando 10 segundos.
 
-Ao chegar primeiro a uma cena nova, aguarde o parceiro. Se só ele
-já terminou essa cena na sessão, você pode assistir sozinho e pular
+Ao chegar primeiro a uma cena nova, aguarde o parceiro. Se ele já
+terminou a cena, você pode vê-la ou revê-la sozinho e pular
 com 1/1 quando o jogo permitir. O histórico vale até o fim da sessão
 e continua após morrer ou voltar ao checkpoint. Ver a cena até o fim
 ou concluir o pulo conta. Apenas entrar na cena não conta.

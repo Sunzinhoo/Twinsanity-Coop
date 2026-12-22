@@ -266,13 +266,19 @@ Se os dois diretores estiverem bloqueados em cenas distintas por 1,5 s, cada jog
 
 Cada nova visita exige uma nova confirmação. Só o jogador que chegou vê a contagem na faixa de dicas do jogo. O desenho usa a fonte do disco e preserva o texto e a animação da dica original. O resgate fora dos chefes tem contador próprio de 5 s. A posição de retorno é conferida com a colisão do mapa local. O teste `link_test.cpp` cobre confirmação, repetição, desconexão e queda simultânea. Depois de compilar com `./native/coop/build-launcher.ps1 -Check`, rode `./build/LauncherCheck.exe "caminho-do-disco.iso" --sync` na árvore preparada para testar o launcher com dois jogos e perfis temporários.
 
-## Histórico de cenas da sessão na v29
+## Balões de espera na v30
+
+O HUD usa o estado de espera já recebido por SNC2. A linha do jogador e a projeção sobre o personagem usam o mesmo relógio para animar os pontos. O desenho é feito em WaitBubble.h. A indicação remota vence após 1,5 s sem dados recentes e não altera o pacote HUD1. A faixa inferior permanece local. Em scene_test.py, os casos together e guest_first verificam a ativação e a retirada do indicador nas duas instâncias com a ordem de chegada invertida.
+
+## Histórico de cenas da sessão
 
 No modo sincronizado, o jogo registra a conclusão de cada cena de campanha em memória quando o diretor termina a cena, inclusive após um pulo válido. O histórico sobrevive a checkpoints e mudanças de área. Um novo parceiro começa sem histórico.
 
-Quando um jogador aguarda uma cena, o parceiro que já a concluiu responde pelo canal autenticado com SCN1, a chave da cena e a visita de quem aguarda. A resposta se repete enquanto houver espera. Só há liberação individual pelo histórico se quem espera ainda não terminou essa cena e o parceiro já terminou. Uma chegada conjunta tem prioridade. Entradas de chefe continuam com as barreiras próprias. A extensão SNC2 permanece compatível, mas a nova confirmação precisa da v29 nos dois PCs.
+Quando um jogador aguarda uma cena, o parceiro que já a concluiu responde pelo canal autenticado com SCN1, a chave da cena e a visita de quem aguarda. A resposta se repete enquanto houver espera. A confirmação vale também quando os dois já terminaram a cena e só um voltou ao checkpoint. Em uma repetição, o jogo aguarda pelo menos meio segundo para detectar a chegada conjunta. Se os dois morreram, dá até oito segundos a partir da queda da dupla para o outro terminar a animação de morte. Assim que os dois chegam, a cena começa com votação 2/2. Sem confirmação de conclusão, esses prazos não liberam a cena. Entradas de chefe continuam com as barreiras próprias.
 
-Para testar com duas instâncias locais PAL, rode `python native/coop/scene_test.py "caminho-do-disco.iso"` na árvore preparada. Use `--case checkpoint` para simular duas cenas diferentes, a morte da dupla e o retorno a uma cena já concluída pelo parceiro. Os demais casos cobrem papéis invertidos, conclusão sem pular, encontro normal, parceiro a caminho, voto único e o primeiro chefe.
+Em HubA, três cenas de treino usam o mesmo roteiro 3487, o mesmo estado e o mesmo nome. A chave inclui a posição original do diretor no mapa. O formato de SNC2 e SCN1 foi preservado. Usem a mesma compilação nos dois PCs, pois a v29 original calcula outra chave para esse roteiro.
+
+Para testar com duas instâncias locais PAL, rode `python native/coop/scene_test.py "caminho-do-disco.iso"` na árvore preparada. Use `--case checkpoint` para simular duas cenas diferentes, a morte da dupla e o retorno a uma cena já concluída pelo parceiro. Use `--case replay` para voltar ao primeiro treino de HubA com o parceiro em HubB, `replay_host` para inverter quem morre, `restart` para a queda simultânea e `training` para verificar a espera no treino seguinte. Os demais casos cobrem papéis invertidos, conclusão sem pular, encontro normal, parceiro a caminho, voto único e o primeiro chefe.
 
 ## Resgate na campanha na v28
 

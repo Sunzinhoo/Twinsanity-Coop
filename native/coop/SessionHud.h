@@ -53,6 +53,7 @@ struct SessionHud
     {
         std::string name;
         SessionInfo::State data;
+        bool waiting=false; // derived locally from SNC2, never part of HUD1
     } mine,other;
     bool visible=false,paired=false,guest=false;
     // From the existing RSV2 countdown. Only the standing partner sees it.

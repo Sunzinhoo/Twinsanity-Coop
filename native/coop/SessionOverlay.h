@@ -1,5 +1,6 @@
 #pragma once
 #include "SessionHud.h"
+#include "PartnerTag.h"
 #include "coop.h"
 #include "game/renderer.h"
 #include "fixes.h"
@@ -112,6 +113,7 @@ inline void DrawSession(NativeUi::OverlayFrame& f,int width,int height)
     auto votes=ScenePrompt();
     if (votes.count) DrawSkipPortraits(f,votes,width,height);
     if (!hud.visible) return;
+    if (hud.mine.waiting) localWaitTag.Draw(f,width,height,&partnerTag);
     if (hud.PartnerFell()) sessionSounds.death.Play();
     // Match display.cpp ViewRect in window pixels, then map to overlay units.
     f.NoTransform();
@@ -170,6 +172,8 @@ inline void DrawSession(NativeUi::OverlayFrame& f,int width,int height)
         info.outlineColour=Hex(0x170d23);
         info.colour=Hex(0xffb339);
         f.Text("x",212+extra-OverlayTextWidth(lives,title),y+1,info,OverlayAlign::Right);
+        if (person.waiting && !down)
+            WaitBubble(f,241.f+extra,y+10.f,chat.now,true);
         if (timing)
         {
             unsigned seconds=(hud.reviveMs+999)/1000;

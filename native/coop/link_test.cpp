@@ -208,25 +208,37 @@ static void TestSceneHistory()
     assert(b.FinishedWatching()==42);
     assert(b.Arrive(42,1740,true));
     send(b,a,2,1750);
-    b.Confirm(1,a.Reply(1750),1750); // both completed, no new solo permission
+    b.Confirm(1,a.Reply(1750),1750); // both finished, only b restarted
     assert(b.Tick(1,true,1760)==BossGate::None);
-    assert(b.Arrive(99,1770,false)); // boss
-    b.Confirm(1,{99,b.scene.visit},1770);
-    assert(b.Tick(1,true,1780)==BossGate::None);
-    assert(a.Arrive(99,1790,false));
-    send(a,b,1,1800); send(b,a,2,1810);
-    assert(a.Tick(2,true,1810)==BossGate::Together);
-    send(a,b,1,1820);
-    assert(b.Tick(1,true,1820)==BossGate::Together);
+    assert(b.Tick(1,true,2240)==BossGate::PartnerFinished && !b.lockedEcho);
+    assert(b.Arrive(99,2270,false)); // boss
+    b.Confirm(1,{99,b.scene.visit},2270);
+    assert(b.Tick(1,true,2280)==BossGate::None);
+    assert(a.Arrive(99,2290,false));
+    send(a,b,1,2300); send(b,a,2,2310);
+    assert(a.Tick(2,true,2310)==BossGate::Together);
+    send(a,b,1,2320);
+    assert(b.Tick(1,true,2320)==BossGate::Together);
     b.Started();
     assert(!b.FinishedWatching());
     // A completion reply was sent, then both arrived before it was consumed.
-    assert(a.Arrive(100,1821,true) && b.Arrive(100,1821,true));
-    send(b,a,2,1822); send(a,b,1,1823);
-    b.Confirm(1,{100,b.scene.visit},1824);
-    assert(b.Tick(1,true,1824)==BossGate::Together && b.lockedEcho==a.scene.visit);
-    send(a,b,7,1830);
-    assert(b.completed.empty() && !b.confirmed && !b.watching);
+    assert(a.Arrive(100,2321,true) && b.Arrive(100,2321,true));
+    send(b,a,2,2322); send(a,b,1,2323);
+    b.Confirm(1,{100,b.scene.visit},2324);
+    assert(b.Tick(1,true,2324)==BossGate::Together && b.lockedEcho==a.scene.visit);
+    // A slow double KO cannot force solo on the faster peer. If the
+    // checkpoints differ, release the confirmed replay after the grace.
+    a.LeaveScene();
+    b.restartTogetherUntil=10330;
+    assert(b.Arrive(42,2330,true));
+    send(b,a,2,2340); send(a,b,1,2341);
+    b.Confirm(1,a.Reply(2342),2342);
+    assert(b.confirmed && b.Tick(1,true,3000)==BossGate::None);
+    send(a,b,1,10320);
+    assert(b.Tick(1,true,10329)==BossGate::None);
+    assert(b.Tick(1,true,10330)==BossGate::PartnerFinished);
+    send(a,b,7,10331);
+    assert(b.completed.empty() && !b.confirmed && !b.watching && !b.restartTogetherUntil);
     std::puts("PASS: scene completion, abort, checkpoint, loss, duplicates, new visits, both seen, boss and new session");
 }
 
