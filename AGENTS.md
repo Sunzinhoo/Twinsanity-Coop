@@ -2,6 +2,10 @@
 
 Converse em português brasileiro. Ao retomar, identifique se está na distribuição jogável (Jogar-Coop.exe e LEIA-ME.txt), no repositório do mod (prepare.ps1 e coop.patch) ou na árvore preparada do port (native/WINDOWS.md). Confira as alterações locais antes de atualizar arquivos. Não presuma que os dois PCs estão sincronizados.
 
+## Retomada da v31
+
+- O balão de espera acima do personagem agora mostra apenas três pontos animados, como o mini balão no HUD. WaitBubble.h desenha os pontos e PartnerTag.h ajusta o posicionamento nas bordas. O aviso inferior e a sincronização da v30 continuam iguais. Conferidos os casos together e guest_first em duas instâncias locais, com capturas das duas perspectivas.
+
 ## Retomada da v30 em 22/12/2026
 
 - Reproduzido na v29 com dois jogos PAL. Após a primeira cena de treino de HubA, um jogador segue a HubB. O outro morre, renasce dentro do gatilho e fica aguardando. SCN1 agora aceita a confirmação da visita mesmo quando os dois já viram a cena. Os três diretores de treino 3487 usam a posição original para distinguir os gatilhos. Usar a mesma compilação nos dois PCs.

@@ -11,15 +11,15 @@ Mod experimental para jogar Crash Twinsanity em dupla no Windows x64. Cada pesso
 3. Abram `Jogar-Coop.exe` e escolham seus apelidos. Quem criar a sala pode jogar de imediato e copiar o IP para o parceiro. O outro jogador escolhe **Entrar na sala** e informa o IP recebido.
 4. Durante a partida, **T** abre o chat e **F2** abre o menu da sala. Clique para escolher, use a roda do mouse para navegar e o botão direito para voltar.
 
-## Balões de espera e retorno ao checkpoint na v30
+## Balões de espera e retorno ao checkpoint
 
-No modo sincronizado, um balão animado em pixel art aparece sobre o jogador que chegou primeiro à cena. Os dois veem também um mini balão na linha desse jogador no HUD. A faixa com a contagem continua exclusiva para quem está esperando.
+No modo sincronizado, um balão compacto em pixel art com três pontinhos animados aparece sobre o jogador que chegou primeiro à cena. Os dois veem também um mini balão na linha desse jogador no HUD. A faixa com a contagem continua exclusiva para quem está esperando.
 
 No modo sincronizado, se você morrer e voltar para dentro de uma cena que os dois já viram, o parceiro pode continuar no trecho seguinte. Você pode rever a cena ou apertar **Espaço** para pular quando o jogo permitir. Se os dois voltarem juntos, o pulo continua exigindo os dois votos. As cenas de treino da praia têm identificadores distintos nesta compilação. Usem a mesma versão nos dois PCs.
 
 ## Histórico de cenas na v29
 
-No modo sincronizado, se o parceiro já concluiu uma cena da campanha nesta sessão e você ainda não, você pode assistir sozinho e pular com **1/1** quando o jogo permitir. Morrer ou voltar ao checkpoint mantém o histórico. Uma cena nova para os dois continua com votação **2/2**. A entrada dos chefes continua exigindo os dois jogadores. Para jogar com a correção de checkpoint, atualizem os dois PCs para a v30.
+No modo sincronizado, se o parceiro já concluiu uma cena da campanha nesta sessão e você ainda não, você pode assistir sozinho e pular com **1/1** quando o jogo permitir. Morrer ou voltar ao checkpoint mantém o histórico. Uma cena nova para os dois continua com votação **2/2**. A entrada dos chefes continua exigindo os dois jogadores. Para jogar com a correção de checkpoint, atualizem os dois PCs para a v31.
 
 ## Resgate na campanha na v28
 

@@ -5,13 +5,15 @@
 
 namespace Coop
 {
+inline constexpr int WaitBubbleWidth=25; // two overlay units per pixel above a player
+
 // Pixel steps, including the tail. Both sizes share the same animation clock.
 // (cx,tip) is the anchor below the balloon, in the current overlay transform.
 inline void WaitBubble(NativeUi::OverlayFrame& frame,float cx,float tip,uint64_t now,bool mini)
 {
     using namespace NativeUi;
     const float p=mini ? 1.6f : 2.f;
-    const int w=mini ? 19 : 90;
+    const int w=mini ? 19 : WaitBubbleWidth;
     const int h=mini ? 12 : 15;
     const int tail=mini ? 3 : 4;
     const int step=int((now/150)%8);
@@ -37,19 +39,12 @@ inline void WaitBubble(NativeUi::OverlayFrame& frame,float cx,float tip,uint64_t
         rect(w/2-tail+i+1,h-1+i,2*(tail-i)-1,1,shade);
     }
     rect(w/2-tail+1,h-2,2*tail-2,1,paper);
-    if (!mini)
-    {
-        TextStyle text;
-        text.font=OverlayFont::Session;
-        text.size=15.f;
-        text.colour=Hex(ink);
-        frame.Text("AGUARDANDO",x+38*p,y+6.5f*p,text,OverlayAlign::Centre);
-    }
     const int beat=int(now/210%5);
     for (int i=0;i<3;++i)
     {
         const bool bright=i<=beat && beat<4;
-        rect(w-15+i*4,h-6-(beat==i ? 1 : 0),3,3,bright ? ink : 0xc49873);
+        const int left=(w-3)/2+(i-1)*(mini ? 4 : 6);
+        rect(left,(h-3)/2-(beat==i ? 1 : 0),3,3,bright ? ink : 0xc49873);
     }
 }
 }

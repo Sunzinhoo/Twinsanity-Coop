@@ -1,4 +1,4 @@
-CRASH TWINSANITY  |  COOP ONLINE  |  V30 • BALÕES DE ESPERA E RETORNO AO CHECKPOINT
+CRASH TWINSANITY  |  COOP ONLINE  |  V31 • BALÕES COM TRÊS PONTINHOS ANIMADOS
 Windows x64 • port 1.4.1 • dois jogadores • OpenGL
 
 ATUALIZAÇÃO AUTOMÁTICA
@@ -7,13 +7,13 @@ Nos dois PCs, fechem o jogo e abram Jogar-Coop.exe. A partir da v18,
 o launcher instala a versão assinada do GitHub se a atualização ao
 abrir estiver ativa. Deixem a janela aberta até a verificação terminar.
 Se necessário, usem a engrenagem e escolham "Verificar agora".
-Antes de abrir a sala, confiram se os dois launchers mostram Coop v30.
+Antes de abrir a sala, confiram se os dois launchers mostram Coop v31.
 
 ESPERA NO MODO SINCRONIZADO
 
-Quando alguém chega primeiro à cena, aparece um balão animado
-com "AGUARDANDO" sobre o personagem e um mini balão ao lado das
-vidas no HUD. Só quem está esperando vê a faixa na parte de baixo.
+Quem chega primeiro à cena ganha um balão com três pontinhos
+animados sobre o personagem. Um mini balão aparece ao lado das vidas
+no HUD. Só quem está esperando vê a faixa na parte de baixo.
 Os balões somem quando a cena começa.
 
 PULAR CENAS

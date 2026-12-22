@@ -266,7 +266,9 @@ Se os dois diretores estiverem bloqueados em cenas distintas por 1,5 s, cada jog
 
 Cada nova visita exige uma nova confirmação. Só o jogador que chegou vê a contagem na faixa de dicas do jogo. O desenho usa a fonte do disco e preserva o texto e a animação da dica original. O resgate fora dos chefes tem contador próprio de 5 s. A posição de retorno é conferida com a colisão do mapa local. O teste `link_test.cpp` cobre confirmação, repetição, desconexão e queda simultânea. Depois de compilar com `./native/coop/build-launcher.ps1 -Check`, rode `./build/LauncherCheck.exe "caminho-do-disco.iso" --sync` na árvore preparada para testar o launcher com dois jogos e perfis temporários.
 
-## Balões de espera na v30
+## Balões de espera na v31
+
+O balão do personagem e o mini balão do HUD exibem apenas três pontos animados. A largura do balão acima do personagem é de 50 unidades na resolução de referência de 1280 × 720.
 
 O HUD usa o estado de espera já recebido por SNC2. A linha do jogador e a projeção sobre o personagem usam o mesmo relógio para animar os pontos. O desenho é feito em WaitBubble.h. A indicação remota vence após 1,5 s sem dados recentes e não altera o pacote HUD1. A faixa inferior permanece local. Em scene_test.py, os casos together e guest_first verificam a ativação e a retirada do indicador nas duas instâncias com a ordem de chegada invertida.
 

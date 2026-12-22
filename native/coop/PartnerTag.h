@@ -44,9 +44,10 @@ struct PartnerTag
         frame.NoClip();
         if (!self) SessionName(&frame, name, cx-w*.5f, cy, text, viewW);
         const auto& row=self ? sessionHud.mine : sessionHud.other;
-        if (row.waiting && !sessionHud.Down(row) && viewW>=192.f)
+        constexpr float margin=WaitBubbleWidth+6.f;
+        if (row.waiting && !sessionHud.Down(row) && viewW>=2*margin)
         {
-            const float room=viewW*.5f-96.f;
+            const float room=viewW*.5f-margin;
             float tip=cy+(self ? 12.f : -17.f);
             // Both players can be standing on exactly the same spawn point.
             if (other && other->visible && std::abs(x-other->x)*viewW<440.f)
@@ -59,7 +60,7 @@ struct PartnerTag
             if (tip<360.f-viewH*.5f+46.f)
             {
                 tip=360.f-viewH*.5f+46.f;
-                if (!self) bx+=(cx<640.f ? 1.f : -1.f)*(w*.5f+102.f);
+                if (!self) bx+=(cx<640.f ? 1.f : -1.f)*(w*.5f+margin+6.f);
             }
             WaitBubble(frame,std::clamp(bx,640.f-room,640.f+room),tip,chat.now,false);
         }
