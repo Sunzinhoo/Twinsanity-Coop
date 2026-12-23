@@ -129,6 +129,16 @@ struct SyncMode
         if (area && value.area==area && value.rescue.remaining<=Seconds*1000)
             field.Receive(from,seq,value.rescue,now);
     }
+    bool StartFieldRescue(U session,BossRescue::Point p,uint64_t now)
+    {
+        // The peer may have entered the same chunk just now. Only a fresh,
+        // authenticated visit can open the countdown; an old visit cannot
+        // approve a return or supply a position in this one.
+        if (!Active(now) || peer!=session || !area || remote.area!=area || !remote.visit ||
+            now-seen>=3000 || field.failed || field.Ghost() || now<field.shield) return false;
+        field.Bind(peer,visit,remote.visit,0);
+        return field.StartCountdown(p,now,Seconds*1000);
+    }
     bool PartnerFailed(uint64_t now) const
     {
         return Active(now) && remote.failed && remote.area==area && remote.visit==field.local.target &&
@@ -369,9 +379,36 @@ inline bool Newer(U a, U b) { return int32_t(a - b) > 0; }
 // Commit only a complete frame. Loss of a fragment keeps the last complete pose on screen.
 struct Receiver
 {
-    Pose current{}, pending{};
-    U mask = 0;
-    uint64_t seen = 0;
+    // Adjacent frames can overlap on a VPN. A fast first fragment of N+1
+    // must not discard the remaining fragments of N.
+    struct Assembly { Pose pose{}; U mask=0; };
+    Assembly frames[2]{};
+    Pose current{};
+    uint64_t seen=0;
+
+    // A current position can move the last valid skeleton, but it cannot
+    // advance the event stream, change models or certify a safe landing.
+    struct Position { U area,model,count; Transform root; };
+    static constexpr U PositionKind=0x31534f50; // POS1
+    Position position{};
+    U positionSeq=0;
+    uint64_t positionAt=0;
+    void Track(U from,U seq,const Position& pos,uint64_t now)
+    {
+        if (!from || from!=current.h.session || !Newer(seq,current.h.sequence) ||
+            (positionAt && !Newer(seq,positionSeq)) || !pos.count || pos.count>=Capacity ||
+            !pos.area || !pos.root.Valid(true)) return;
+        position=pos;
+        positionSeq=seq;
+        positionAt=now;
+    }
+    const Transform* RecentRoot(uint64_t now) const
+    {
+        if (positionAt && now-positionAt<400 && Newer(positionSeq,current.h.sequence) &&
+            position.area==current.h.area && position.model==current.h.model &&
+            position.count==current.h.count) return &position.root;
+        return now-seen<400 && current.h.count ? &current.h.root : nullptr;
+    }
     bool Accept(const Packet& p, uint64_t now)
     {
         const Header& h = p.h;
@@ -386,6 +423,9 @@ struct Receiver
         for (U i=0; i<n; ++i)
             if (!p.joints[i].Valid(false))
                 return false;
+        auto& slot=frames[h.sequence%2];
+        auto& pending=slot.pose;
+        auto& mask=slot.mask;
         if (!mask || h.session != pending.h.session || Newer(h.sequence, pending.h.sequence))
         {
             pending.h = h;
@@ -396,6 +436,8 @@ struct Receiver
         if (h.sequence != pending.h.sequence || h.count != pending.h.count || h.area != pending.h.area ||
             h.model != pending.h.model || h.fruit != pending.h.fruit)
             return false;
+        if (mask & (1u<<h.part)) return false;
+        if (n) Track(h.session,h.sequence,{h.area,h.model,h.count,h.root},now);
         std::copy_n(p.joints, n, pending.joints + start);
         if (n && n<Batch)
         {
@@ -412,6 +454,12 @@ struct Receiver
         mask |= 1u << h.part;
         if (mask != (1u << std::max(1u, (h.count + Batch - 1) / Batch)) - 1)
             return false;
+        if (current.h.session!=h.session)
+        {
+            positionAt=0;
+            auto& other=frames[(h.sequence+1)%2];
+            if (other.pose.h.session!=h.session) other.mask=0;
+        }
         current = pending;
         mask = 0;
         seen = now;
@@ -454,7 +502,7 @@ class Link
     U endRepeats=0;
     static constexpr U SkinMessage=0x314e4b53;
     U skinSession=0, skinSequence=0, peerSkin=0, lastSkin=~0u, lastPeer=0;
-    uint64_t nextSkin=0;
+    uint64_t nextSkin=0,nextPosition=0;
     template<class Datagram> bool Sign(Datagram& p, unsigned char* out)
     {
         BCRYPT_HASH_HANDLE hash = nullptr;
@@ -477,6 +525,13 @@ public:
     BossGate boss, intro;
     BossCircle circle;
     Receiver rx, companion;
+    bool Online(uint64_t now) const
+    {
+        U id=rx.current.h.session;
+        return id && (now-rx.seen<3000 || (rx.positionAt && now-rx.positionAt<3000) ||
+                      (sync.peer==id && sync.received && now-sync.seen<3000) ||
+                      hud.Fresh(id,now));
+    }
     Link() = default;
     Link(const Link&) = delete;
     Link& operator=(const Link&) = delete;
@@ -505,6 +560,11 @@ public:
             return false;
         session |= 1;
         fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        // Two 51/50-joint actors generate up to eight datagrams per tick.
+        // Give the game thread room for a short loading stall.
+        int buffer=512*1024;
+        if (fd!=INVALID_SOCKET)
+            setsockopt(fd,SOL_SOCKET,SO_RCVBUF,reinterpret_cast<const char*>(&buffer),sizeof buffer);
         u_long nonblock = 1;
         return fd != INVALID_SOCKET && !ioctlsocket(fd,FIONBIO,&nonblock) &&
                !bind(fd, reinterpret_cast<sockaddr*>(&here), sizeof here) &&
@@ -558,6 +618,15 @@ public:
         p.h = {kind,session,rx.current.h.session,id,U(text.size())};
         if (!text.empty()) std::memcpy(p.text,text.data(),text.size());
         if (Sign(p,p.mac)) send(fd,reinterpret_cast<const char*>(&p),sizeof p,0);
+    }
+    // A small authenticated position also fits links dropping large datagrams.
+    // The first complete pose still establishes the peer and the skeleton.
+    void SendPosition(const Header& h,uint64_t now)
+    {
+        if (now<nextPosition || !rx.current.h.session || !h.area || !h.count) return;
+        nextPosition=now+100;
+        Receiver::Position pos{h.area,h.model,h.count,h.root};
+        SendChat(Receiver::PositionKind,sequence,{reinterpret_cast<const char*>(&pos),sizeof pos});
     }
     void SendVote(uint64_t now)
     {
@@ -681,6 +750,13 @@ public:
                 unsigned diff = 0;
                 for (unsigned j=0; j<sizeof expected; ++j) diff |= expected[j]^msg.mac[j];
                 if (diff) continue;
+                if (h.kind==Receiver::PositionKind && h.length==sizeof(Receiver::Position))
+                {
+                    Receiver::Position pos;
+                    std::memcpy(&pos,msg.text,sizeof pos);
+                    rx.Track(h.sender,h.id,pos,now);
+                    continue;
+                }
                 if (h.kind==SceneVote::Kind && h.length==sizeof(SceneVote::State))
                 {
                     SceneVote::State state;

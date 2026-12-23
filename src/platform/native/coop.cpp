@@ -125,7 +125,7 @@ void OpenReport(bool guest)
                   guest ? L"Parceiro" : L"Host",GetCurrentProcessId());
     report = _wfopen(path, L"wbx");
     if (!report) Native::Log("coop: could not create session log");
-    Record("Coop 29 | %s | %s | %04d-%02d-%02d", guest ? "Parceiro" : "Host",
+    Record("Coop 32 | %s | %s | %04d-%02d-%02d", guest ? "Parceiro" : "Host",
            std::getenv("CTCOOP_RADMIN_IP") ? "Radmin" : "LAN/VPN", t.wYear,t.wMonth,t.wDay);
 }
 
@@ -146,11 +146,12 @@ void TraceState(uint64_t now, const char* name, const char* reason)
     const auto& display = playback.Latest();
     auto age = [now](uint64_t stamp) { return stamp ? static_cast<long long>(now-stamp) : -1LL; };
     Record("%s | mapa=%s estado=%u | areas=%08x/%08x modelos=%u/%u juntas=%u/%u | "
-           "ms desde dados=%lld pose=%lld desenho=%lld captura=%lld | seq=%u | "
+           "ms desde dados=%lld pose=%lld desenho=%lld captura=%lld | sync=%lld hud=%lld posicao=%lld | seq=%u | "
            "local=(%.1f,%.1f,%.1f) parceiro=(%.1f,%.1f,%.1f)",
            reason, name ? name : "-", G_GameController ? G_GameController->State() : 0,
            local.h.area,peer.area,local.h.model,peer.model,local.h.count,peer.count,
-           age(link.rx.seen),age(lastDisplay),age(lastDraw),age(lastPose),peer.sequence,
+           age(link.rx.seen),age(lastDisplay),age(lastDraw),age(lastPose),
+           age(link.sync.seen),age(link.hud.seen),age(link.rx.positionAt),peer.sequence,
            local.h.root.m[3][0],local.h.root.m[3][1],local.h.root.m[3][2],
            display.h.root.m[3][0],display.h.root.m[3][1],display.h.root.m[3][2]);
 }
@@ -2423,20 +2424,28 @@ static bool FieldHit(InstanceContext* player,bool fatal,uint64_t now)
     auto& rescue=sync.field;
     if (rescue.Ghost() || now<rescue.shield) return true;
     auto* c=g_PlayerCharacter;
-    if (!fatal || !sync.Active(now) || !c || c->instance!=player || c->state.dead ||
-        !sync.area || !player->chunk || !player->chunk->name.string ||
-        sync.area!=Area(player->chunk->name.string) || !rescue.Compatible(now) ||
+    if (!fatal || !c || c->instance!=player || c->state.dead ||
+        !player->chunk || !player->chunk->name.string ||
+        sync.area!=Area(player->chunk->name.string) ||
         G_GameController->NextState()!=GameController::NoState || introPending) return false;
     const auto& p=player->place->position;
     BossRescue::Point spot{p.x,p.y,p.z};
-    if (!rescue.Fall(spot,now,SyncMode::Seconds*1000)) return false;
+    if (!sync.StartFieldRescue(link.rx.current.h.session,spot,now))
+    {
+        if (sync.peer && (sync.offer || sync.remote.enabled))
+            Record("Resgate | sem inicio | areas=%08x/%08x visita=%u/%u sync=%llu ms falha=%u",
+                   sync.area,sync.remote.area,sync.visit,sync.remote.visit,
+                   static_cast<unsigned long long>(now-sync.seen),unsigned(rescue.failed));
+        return false;
+    }
     landing.fall=now;
     admin.SetFlight(false);
     admin.Close();
     Native::Log("coop: field down duration=%u lives=%u paired=%u vehicle=%u at %.2f %.2f %.2f",
                 rescue.local.remaining,G_GameController->progress.counts.lives,c->link!=nullptr,
                 c->vehicle ? c->vehicle->Kind() : 0,p.x,p.y,p.z);
-    Record("Resgate | espectador por 5 s");
+    Record("Resgate | espectador por 5 s | veiculo=%u dupla=%u eco=%u",
+           c->vehicle ? c->vehicle->Kind() : 0,unsigned(c->link!=nullptr),unsigned(rescue.Compatible(now)));
     return true;
 }
 
@@ -2508,18 +2517,21 @@ static void FieldFrame(InstanceContext* player,bool playing,bool connected,U are
         }
         landing.Observe(grounded && !landing.placed,{pos.x,pos.y,pos.z},now);
         auto p=sync.remote.rescue.spot;
+        const auto* root=link.rx.RecentRoot(now);
         bool usable=connected && sync.remote.grounded && !sync.remote.failed && !sync.remote.rescue.down &&
                     sync.remote.area==here && sync.remote.visit==rescue.local.target &&
                     sync.remote.rescue.target==sync.visit && sync.remote.rescue.visit==sync.remote.visit &&
-                    peer.count && peer.area==here && now-sync.seen<=400 && now-link.rx.seen<=400 &&
-                    std::abs(peer.root.m[3][0]-p.x)<3.f && std::abs(peer.root.m[3][1]-p.y)<1.5f &&
-                    std::abs(peer.root.m[3][2]-p.z)<3.f;
+                    peer.count && peer.area==here && now-sync.seen<=400 && root &&
+                    std::abs(root->m[3][0]-p.x)<3.f && std::abs(root->m[3][1]-p.y)<1.5f &&
+                    std::abs(root->m[3][2]-p.z)<3.f;
         bool stable=landing.Stable(usable,p,sync.seen);
         auto outcome=rescue.Tick(connected && !c->state.dead && sync.remote.area==here,now,sync.PartnerFailed(now));
         // Native death animations can differ by several seconds. On a
         // double KO keep the faster player from starting a solo replay
         // while the other is still fading out, even after field is reset.
         if (outcome==BossRescue::BothDown) sync.restartTogetherUntil=now+8000;
+        if (outcome==BossRescue::BothDown || outcome==BossRescue::Expired)
+            Record("Resgate | encerrado=%s",outcome==BossRescue::BothDown ? "queda dupla" : "sem confirmacao");
         if (outcome==BossRescue::Revived)
         {
             bool together=stable && PlaceFieldPair(c,p);
@@ -2565,7 +2577,9 @@ static void FieldFrame(InstanceContext* player,bool playing,bool connected,U are
         auto p=player->place->position;
         rescue.local.spot={p.x,p.y,p.z};
     }
-    if (connected) link.SendSync(now,grounded,syncCamera);
+    // Do not deadlock on silence: these small signed heartbeats have
+    // their own cadence and can restore contact without a full skeleton.
+    if (peer.session) link.SendSync(now,grounded,syncCamera);
 }
 
 bool PreserveLastLife() { return enabled && protectRetry; }
@@ -2769,13 +2783,13 @@ static void SessionFrame(InstanceContext* player,bool playing,bool connected,uin
             mine.status=dead ? SessionInfo::Dead : rescue.Ghost() ? SessionInfo::Ghost : SessionInfo::Playing;
         }
     }
+    if (enabled && link.rx.current.h.session) link.SendHud(mine,now);
     if (!connected) return;
     if (!admin.Open() && !chat.editing && hud.Welcome(link.rx.current.h.session,now))
     {
         sessionSounds.join.Play();
         if (TraceBattle()) Native::Log("coop test: welcome sound queued");
     }
-    link.SendHud(mine,now);
     hud.other.name=partnerTag.name;
     if (link.hud.Fresh(link.rx.current.h.session,now)) hud.other.data=link.hud.remote;
     else
@@ -2896,6 +2910,7 @@ void Frame(InstanceContext* player, const char* name, bool playing)
         bool failed = !link.Send(local,localCompanion.h.count ? &localCompanion : nullptr);
         if (failed != sendError) Record("%s", failed ? "Falha ao enviar UDP" : "Envio UDP recuperado");
         sendError = failed;
+        link.SendPosition(local.h,now);
         if (!failed && local.h.count) ++stats.sent;
     }
     const Header before = link.rx.current.h;
@@ -2903,7 +2918,8 @@ void Frame(InstanceContext* player, const char* name, bool playing)
     bool recent = interval < 1500;
     bool changed = link.Poll(now,&chat);
     const Header& peer = link.rx.current.h;
-    bool connected = peer.session && now - link.rx.seen < 1500;
+    // Losing one of the four animation fragments is not a disconnect.
+    bool connected=link.Online(now);
     chat.Update(now,peer.session,connected,playing);
     if (G_GameController && G_GameController->State()==GameController::StateRestarting && link.circle.Active())
         link.circle.Clear();
@@ -2937,7 +2953,9 @@ void Frame(InstanceContext* player, const char* name, bool playing)
         if (area && peer.count && link.PeerSkin()) Skins::Get(link.PeerSkin(),true);
     }
     if (auto* line = chat.Due()) link.SendChat(Chat::Message,line->id,line->text);
-    bool same = connected && area && area == peer.area;
+    bool same=connected && area && area==peer.area &&
+              (changed || interval<1500 || (link.rx.positionAt && now-link.rx.positionAt<1500 &&
+                                           link.rx.position.area==area));
     // The visual buffer is independent of shared gameplay. A pause heartbeat
     // keeps the pose still. Loading, a new session and prolonged silence clear it.
     bool paused = connected && !peer.area && !peer.count && peer.model == PausedModel;
@@ -2967,7 +2985,22 @@ void Frame(InstanceContext* player, const char* name, bool playing)
         ++stats.received;
         lastDisplay = now;
     }
-    UpdateCompanion(peer,paused,ms,now);
+    // Position-only updates are visual. Never replay pickups, sounds,
+    // crate events or pose timestamps from the previous complete frame.
+    if (area && !changed && connected && peer.count && interval>=100 &&
+        link.rx.positionAt && now-link.rx.positionAt<400 &&
+        Newer(link.rx.positionSeq,peer.sequence) &&
+        (display.h.session!=peer.session || Newer(link.rx.positionSeq,display.h.sequence)) &&
+        link.rx.position.area==peer.area && link.rx.position.model==peer.model &&
+        link.rx.position.count==peer.count)
+    {
+        Pose sample=link.rx.current;
+        sample.h.root=link.rx.position.root;
+        sample.h.sequence=link.rx.positionSeq;
+        playback.Push(sample,ms);
+        lastDisplay=now;
+    }
+    UpdateCompanion(playback.Latest().h,paused,ms,now);
     if (!same || !together || !recent || before.session != peer.session)
     {
         crateStream.Reset();
@@ -3010,7 +3043,9 @@ void Frame(InstanceContext* player, const char* name, bool playing)
                paused ? "Parceiro em pausa" : !connected ? "Sem dados UDP completos" :
                !peer.area ? "Parceiro inativo" : !same ?
                (lastDraw && now-lastDraw < 250 ? "Trecho vizinho desenhado" : "Trechos diferentes") :
-               !peer.count ? "Parceiro sem pose" : now-link.rx.seen > 500 ? "Atraso na rede" :
+               !peer.count ? "Parceiro sem pose" :
+               now-link.rx.seen>500 && now-lastDisplay<400 ? "Animacao parcial, posicao ativa" :
+               now-link.rx.seen>500 ? "Atraso na rede" :
                !lastDraw || now-lastDraw > 250 ? "Sem desenho recente" :
                now-lastPose > 250 ? "Sem captura local recente" : "Dupla online");
     static const char* watching[]={"COOP  |  Assistindo ao parceiro", "COOP  |  Voltando em 1 s",

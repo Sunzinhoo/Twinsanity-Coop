@@ -322,6 +322,53 @@ static void TestFieldLanding()
     std::puts("PASS: field rescue, unstable peer, rejected floor, recent history and expiry");
 }
 
+static void TestCaveTransport()
+{
+    Link link;
+    auto& rx=link.rx;
+    Packet p{};
+    p.h={Magic,7,10,12,0,0,51,0};
+    p.h.root.m[3][3]=1;
+    for (auto& bone:p.joints) bone.m[3][3]=1;
+    auto send=[&](U seq,U part,uint64_t now) {
+        p.h.sequence=seq; p.h.part=part;
+        return rx.Accept(p,now);
+    };
+    for (U i=0;i<4;++i) assert(send(10,i,10)==(i==3));
+    assert(!send(11,0,20) && !send(11,1,21) && !send(11,2,22));
+    assert(!send(12,0,23) && send(11,3,24));
+    assert(!send(12,1,25) && !send(12,2,26) && send(12,3,27));
+    // One fragment missing from every frame for longer than the old timeout.
+    p.h.root.m[3][0]=20;
+    for (U seq=13;seq<300;++seq)
+        for (U i:{0u,2u,3u}) assert(!send(seq,i,seq*40));
+    assert(link.Online(12000) && rx.seen==27 && rx.current.h.sequence==12);
+    assert(rx.RecentRoot(12000) && rx.RecentRoot(12000)->m[3][0]==20);
+    assert(rx.current.h.root.m[3][0]==0);
+    auto pos=rx.position;
+    rx.Track(8,300,pos,13000);
+    rx.Track(7,299,pos,13000);
+    pos.root.m[3][0]=NAN;
+    rx.Track(7,300,pos,13000);
+    assert(!link.Online(15000) && !rx.RecentRoot(15000));
+    assert(link.hud.Receive(7,1,{1,0,3,1,0},15001));
+    assert(link.Online(15002) && !link.Online(18000));
+    SyncMode a,b;
+    a.host=a.offer=true;
+    a.Enter(12); b.Enter(12);
+    b.Receive(7,1,a.Outgoing(18001,false,{}),18001);
+    a.Receive(8,1,b.Outgoing(18002,false,{}),18002);
+    assert(!a.StartFieldRescue(9,{},18003));
+    assert(a.StartFieldRescue(8,{},18004) && a.field.TimeLeft(18004)==5000);
+    assert(a.field.Tick(true,23004)==BossRescue::Expired); // no survivor echo
+    a.field={};
+    assert(!a.StartFieldRescue(8,{},23005));
+    a.Enter(13);
+    a.Receive(8,2,b.Outgoing(23006,false,{}),23006);
+    assert(!a.StartFieldRescue(8,{},23007));
+    std::puts("PASS: interleaved cave poses, partial motion, liveness, timeouts and first rescue echo");
+}
+
 static void TestSyncMode()
 {
     SyncMode a,b;
@@ -973,6 +1020,7 @@ int main()
     TestSceneHistory();
     TestSceneBarrier();
     TestFieldLanding();
+    TestCaveTransport();
     TestSyncMode();
     TestBossRescue();
     TestBossGate();

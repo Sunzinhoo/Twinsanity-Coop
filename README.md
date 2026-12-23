@@ -11,6 +11,14 @@ Mod experimental para jogar Crash Twinsanity em dupla no Windows x64. Cada pesso
 3. Abram `Jogar-Coop.exe` e escolham seus apelidos. Quem criar a sala pode jogar de imediato e copiar o IP para o parceiro. O outro jogador escolhe **Entrar na sala** e informa o IP recebido.
 4. Durante a partida, **T** abre o chat e **F2** abre o menu da sala. Clique para escolher, use a roda do mouse para navegar e o botão direito para voltar.
 
+## Conexão e resgate nas cavernas na v32
+
+**Atualizem os dois PCs para a v32.** Fechem o jogo, abram **Jogar-Coop.exe** e aguardem a verificação. Para atualizar manualmente, usem a engrenagem e escolham **Verificar agora**.
+
+- A conexão agora considera também a posição e os dados de sincronização do parceiro. Se a animação chegar incompleta, o personagem pode continuar se movendo enquanto o jogo recebe a posição.
+- No modo sincronizado, o resgate de **5 segundos** pode começar mesmo logo após os dois entrarem no mesmo trecho. Quem cai assiste ao parceiro e quem sobrevive vê o contador no HUD.
+- Na bola, o retorno é pelo checkpoint. A pé com Cortex, a dupla tenta voltar perto do parceiro em chão seguro. Os chefes continuam com **10 segundos**.
+
 ## Balões de espera e retorno ao checkpoint
 
 No modo sincronizado, um balão compacto em pixel art com três pontinhos animados aparece sobre o jogador que chegou primeiro à cena. Os dois veem também um mini balão na linha desse jogador no HUD. A faixa com a contagem continua exclusiva para quem está esperando.
@@ -19,7 +27,7 @@ No modo sincronizado, se você morrer e voltar para dentro de uma cena que os do
 
 ## Histórico de cenas na v29
 
-No modo sincronizado, se o parceiro já concluiu uma cena da campanha nesta sessão e você ainda não, você pode assistir sozinho e pular com **1/1** quando o jogo permitir. Morrer ou voltar ao checkpoint mantém o histórico. Uma cena nova para os dois continua com votação **2/2**. A entrada dos chefes continua exigindo os dois jogadores. Para jogar com a correção de checkpoint, atualizem os dois PCs para a v31.
+No modo sincronizado, se o parceiro já concluiu uma cena da campanha nesta sessão e você ainda não, você pode assistir sozinho e pular com **1/1** quando o jogo permitir. Morrer ou voltar ao checkpoint mantém o histórico. Uma cena nova para os dois continua com votação **2/2**. A entrada dos chefes continua exigindo os dois jogadores.
 
 ## Resgate na campanha na v28
 

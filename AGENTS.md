@@ -2,6 +2,12 @@
 
 Converse em português brasileiro. Ao retomar, identifique se está na distribuição jogável (Jogar-Coop.exe e LEIA-ME.txt), no repositório do mod (prepare.ps1 e coop.patch) ou na árvore preparada do port (native/WINDOWS.md). Confira as alterações locais antes de atualizar arquivos. Não presuma que os dois PCs estão sincronizados.
 
+## Retomada da v32
+
+- Current e OpenReport indicam a v32. O teste isolado com o instalador original da v31 passou, incluindo a reabertura da v32 e a preservação das pastas User e Logs. Confira a release mais recente no GitHub antes de preparar outra.
+- Logs do convidado na caverna mostraram intervalos de até 24,3 s sem poses completas. A origem das perdas pela VPN ainda precisa de confirmação nos dois PCs. O receptor aceita fragmentos intercalados, monitora HUD1, SNC2 e posição separadamente e usa POS1 para manter o movimento quando falta a animação completa. O resgate na campanha pode iniciar durante a confirmação da visita no mesmo trecho, mas o retorno ainda exige confirmação de sobrevivência.
+- Testes locais com dois jogos PAL em field_test.py passaram em roll e tied com os dois papéis, além de void com queda do host. Confirmados o HUD do sobrevivente e os cinco segundos até o checkpoint na bola ou o retorno em chão firme a pé. Em compilações separadas para teste, a perda de fragmentos reproduziu a falha na v31. A correção resistiu inclusive a 10,6 s sem pacotes principais de pose durante a partida. O executável aplicado usa a recepção normal. Passaram link_test, chat_input_test e a verificação reversa de coop.patch.
+
 ## Retomada da v31
 
 - O balão de espera acima do personagem agora mostra apenas três pontos animados, como o mini balão no HUD. WaitBubble.h desenha os pontos e PartnerTag.h ajusta o posicionamento nas bordas. O aviso inferior e a sincronização da v30 continuam iguais. Conferidos os casos together e guest_first em duas instâncias locais, com capturas das duas perspectivas.

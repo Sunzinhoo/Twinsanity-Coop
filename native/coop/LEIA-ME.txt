@@ -1,4 +1,4 @@
-CRASH TWINSANITY  |  COOP ONLINE  |  V31 • BALÕES COM TRÊS PONTINHOS ANIMADOS
+CRASH TWINSANITY  |  COOP ONLINE  |  V32 • CONEXÃO E RESGATE NAS CAVERNAS
 Windows x64 • port 1.4.1 • dois jogadores • OpenGL
 
 ATUALIZAÇÃO AUTOMÁTICA
@@ -7,7 +7,16 @@ Nos dois PCs, fechem o jogo e abram Jogar-Coop.exe. A partir da v18,
 o launcher instala a versão assinada do GitHub se a atualização ao
 abrir estiver ativa. Deixem a janela aberta até a verificação terminar.
 Se necessário, usem a engrenagem e escolham "Verificar agora".
-Antes de abrir a sala, confiram se os dois launchers mostram Coop v31.
+Antes de abrir a sala, confiram se os dois launchers mostram Coop v32.
+
+CAVERNAS
+
+Se parte da animação se perder na rede, o jogo usa a posição mais
+recente do parceiro para manter o movimento enquanto a conexão estiver ativa.
+No modo sincronizado, com o parceiro vivo no mesmo trecho, o resgate
+dura 5 segundos. Na bola, você volta ao checkpoint. A pé com Cortex,
+a dupla tenta voltar perto do parceiro se houver chão seguro.
+Nas lutas contra chefes, o tempo continua sendo de 10 segundos.
 
 ESPERA NO MODO SINCRONIZADO
 

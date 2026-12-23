@@ -70,7 +70,13 @@ struct BossRescue
     }
     bool Fall(Point p,uint64_t now,Id duration=Duration)
     {
-        if (!Compatible(now) || !Valid(p) || failed || Ghost() || now<shield) return false;
+        return Compatible(now) && StartCountdown(p,now,duration);
+    }
+    // Starting a field countdown can precede the first return echo. Tick
+    // still requires an explicit live acknowledgement for this knockdown.
+    bool StartCountdown(Point p,uint64_t now,Id duration)
+    {
+        if (!peer || !Valid(p) || failed || Ghost() || now<shield) return false;
         if (!++counter) ++counter;
         local.down=counter;
         local.spot=p;

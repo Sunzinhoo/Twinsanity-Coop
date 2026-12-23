@@ -282,6 +282,14 @@ Em HubA, três cenas de treino usam o mesmo roteiro 3487, o mesmo estado e o mes
 
 Para testar com duas instâncias locais PAL, rode `python native/coop/scene_test.py "caminho-do-disco.iso"` na árvore preparada. Use `--case checkpoint` para simular duas cenas diferentes, a morte da dupla e o retorno a uma cena já concluída pelo parceiro. Use `--case replay` para voltar ao primeiro treino de HubA com o parceiro em HubB, `replay_host` para inverter quem morre, `restart` para a queda simultânea e `training` para verificar a espera no treino seguinte. Os demais casos cobrem papéis invertidos, conclusão sem pular, encontro normal, parceiro a caminho, voto único e o primeiro chefe.
 
+## Conexão e resgate nas cavernas
+
+O receptor remonta duas animações consecutivas em paralelo. A presença do parceiro também pode ser confirmada pela posição, pelo HUD1 ou pelo SNC2 da sessão. Quando faltam partes da animação, a última pose completa pode acompanhar uma posição recente do mesmo modelo e trecho. O canal POS1 envia essa posição até dez vezes por segundo. Os eventos de jogo continuam dependendo dos pacotes completos. Nos logs, compare as idades em milissegundos de dados, sync, hud e posicao. O valor -1 indica que ainda não houve recepção.
+
+Em modo sincronizado, a confirmação recente de que a dupla está no mesmo trecho permite iniciar os cinco segundos mesmo durante a troca inicial de confirmações da visita. O retorno exige que o parceiro confirme que sobreviveu a essa queda. O jogo ainda verifica o piso local e a posição recebida. Na bola, o retorno ocorre no checkpoint após o contador. Os chefes mantêm o resgate de dez segundos.
+
+Em field_test.py, use `--case roll` para a bola em Tunnel01 ou `--case tied` para a dupla a pé em NitroCav. Os dois casos verificam o contador no HUD de quem sobreviveu e o tempo até o retorno de quem caiu. Use `--victim host` para inverter os papéis. O teste de rede em link_test.cpp simula fragmentos ausentes ou fora de ordem e perda total de contato.
+
 ## Resgate na campanha na v28
 
 Em modo sincronizado, FieldLanding guarda até 24 pontos recentes da mesma visita. O jogo exige sinais de chão por pelo menos 150 ms e confere a posição com a pose recebida. No retorno, testa o piso local no centro e nas quatro bordas, descarta superfícies de dano e verifica o espaço ocupado pelo personagem. Se Crash estiver ligado a Cortex a pé, os dois precisam de apoio. Um golpe fatal em qualquer um inicia o mesmo resgate. O jogo tenta o parceiro, o histórico de quem caiu e por fim o checkpoint. Veículos seguem para o checkpoint. A arena mantém seu próprio resgate.
